@@ -3,6 +3,9 @@ using FireDrill.Core;
 
 namespace FireDrill.Runtime
 {
+    [Flags]
+    public enum PauseReason { None = 0, ServerDisconnected = 1, TrackingLost = 2, Realigning = 4, Instructor = 8 }
+
     /// <summary>Where GameFlow writes the run log. Implemented by RunRecorder.</summary>
     public interface IRunRecorder
     {
@@ -45,7 +48,8 @@ namespace FireDrill.Runtime
         public float T { get; private set; }
         /// <summary>Run t of ignition, null before Fire.</summary>
         public float? FireT { get; private set; }
-        public bool Paused { get; private set; }
+        public PauseReason PauseReasons { get; private set; }
+        public bool Paused => PauseReasons != PauseReason.None;
         public bool RunActive { get; private set; }
         public bool StartingRun { get; private set; }
         public Outcome? LastOutcome { get; private set; }
@@ -123,18 +127,25 @@ namespace FireDrill.Runtime
                 FinishRun(Outcome.Aborted);
             }
             else State = FlowState.Aborted;
-            SetPaused(false);
+            UpdatePauseReasons(PauseReason.None);
             StateChanged?.Invoke(from, FlowState.Aborted);
         }
 
-        /// <summary>WebSocket watchdog: pause the run clock and effects while the server is silent.</summary>
-        public void SetPaused(bool paused)
+        // Kept for callers which report the server watchdog state.
+        public void SetPaused(bool paused) => SetPaused(PauseReason.ServerDisconnected, paused);
+
+        public void SetPaused(PauseReason reason, bool active)
         {
-            if (Paused == paused) return;
-            Paused = paused;
-            PausedChanged?.Invoke(paused);
+            if (State == FlowState.Aborted) return;
+            UpdatePauseReasons(active ? PauseReasons | reason : PauseReasons & ~reason);
         }
 
+        private void UpdatePauseReasons(PauseReason next)
+        {
+            bool wasPaused = Paused;
+            PauseReasons = next;
+            if (wasPaused != Paused) PausedChanged?.Invoke(Paused);
+        }
         public void Tick(float dt)
         {
             if (dt <= 0) return;

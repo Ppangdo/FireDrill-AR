@@ -3,6 +3,15 @@
 다른 AI(ChatGPT/Codex 등)나 새 팀원이 이 저장소만 보고 이어서 작업할 수 있도록 정리한 문서다.
 지침은 `AGENTS.md`, 명세서는 `docs/SPEC.md`, 계약은 `contracts/README.md`.
 
+## 스마트폰 AR 개발 재개 지점 (2026-11-24)
+
+- 작업 브랜치: codex/mobile-foundation. 기준 커밋 867f322. 로컬 작업 폴더는 저장소 루트 기준 out/mobile-foundation. 별도 PC에서는 이 브랜치를 체크아웃해야 한다. stage8/polish의 미커밋 Unity 수정은 이 기준에 포함되지 않았다.
+- 요구사항은 SPEC.md의 11/22 확정 조건, 일정·실기 게이트·모듈 설계는 MOBILE_AR_PLAN.md 참조. 최종 시연은 S26 Ultra 한 대를 수동 케이스에 착용하고 마커 없이 실제 층을 정렬한다.
+- 구현: GameFlow에 PauseReason 집합을 도입했다. 서버 연결 복구는 ServerDisconnected만 해제한다. 중복 해제와 겹친 두 사유의 해제 순서, Abort 후 늦은 통지를 EditMode 테스트로 고정했다. 기존 PausedChanged는 전체 상태 전이만 통지하며 기존 실행 로그 형식은 유지한다.
+- 다음 코드 작업: BuildingRoot의 PC 항등 변환부터 시작한다. SceneBuilder뿐 아니라 NPC·불·아이템의 매 프레임 월드 좌표 쓰기도 점검하고 이동+회전 루트 테스트를 작성한다. 모바일 추적 콜백 연결 시 정렬 세대·run ID 검사와 별도 사유별 진단 로그를 넣는다. 공통 변경 통합 전 stage8 작업의 최신 커밋과 충돌을 확인한다.
+- 남은 실기: 케이스 확보, 0단계 광학/중단·자세, 0b 손 깊이 실험. 이 브랜치에는 모바일 카메라·렌즈·손 추론·BuildingRoot가 아직 없다. 기존 마커 APK는 이 검수에 사용하지 않는다.
+- 회귀 결과: EditMode 110 통과, 실패 0 (out/editmode.xml). PlayMode는 Unity 라이선스 검사에서 종료 코드 198로 중단되어 미검증. Unity Hub에서 이 PC의 에디터 라이선스가 활성화된 뒤 AGENTS.md의 PlayMode 명령을 이 작업 폴더에서 재실행한다. 테스트 실행용 server/.venv는 원 작업 폴더 가상환경의 로컬 junction이다.
+
 ## 한 줄 요약
 명세서 15장의 0~7단계를 모두 끝내 main에 병합했다. **PC 데모는 처음부터 끝까지(시작 화면 → 튜토리얼 → 화재 → 결말 → 리포트) 자동 테스트로는 돈다.** 남은 것은 8단계(사람이 직접 플레이하며 다듬기)다. 마감은 2026-12-18.
 

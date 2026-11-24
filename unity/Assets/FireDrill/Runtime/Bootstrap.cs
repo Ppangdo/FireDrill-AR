@@ -128,7 +128,7 @@ namespace FireDrill.Runtime
             Recorder.Appended += Server.Enqueue;
             Recorder.RunFinished += OnRunFinished;
             Server.AbortReceived += by => Flow.Abort(by);
-            Server.WatchdogChanged += paused => Flow.SetPaused(paused);
+            Server.WatchdogChanged += paused => Flow.SetPaused(PauseReason.ServerDisconnected, paused);
             Server.StatusProvider = Status;
             Flow.RunStarting += PlaceTrainee;
             Flow.StateChanged += OnStateChanged;
