@@ -38,9 +38,9 @@ namespace FireDrill.Runtime
         public bool Listening { get; set; }
         public float Fed => _exposure?.Fed ?? 0f;
         public float HeadHeight => _crouched ? _cfg.CrouchHeadM : _cfg.HeadM;
-        public Vec3 Head => new Vec3(transform.position.x, HeadHeight, transform.position.z);
-        public string Zone => _graph.ZoneAt(new Vec3(transform.position.x, 0.1f, transform.position.z));
-        public float DistanceToPlayer => Flat(transform.position, Player) ;
+        public Vec3 Head => new Vec3(transform.localPosition.x, HeadHeight, transform.localPosition.z);
+        public string Zone => _graph.ZoneAt(new Vec3(transform.localPosition.x, 0.1f, transform.localPosition.z));
+        public float DistanceToPlayer => Flat(transform.localPosition, Player) ;
         /// <summary>c at the head on the last tick, and its smoke level (0–3, 명세서 8장).</summary>
         public float CHead { get; private set; }
 
@@ -98,8 +98,8 @@ namespace FireDrill.Runtime
 
         public void ResetForRun()
         {
-            transform.position = new Vector3(_setup.Spawn.X, 0, _setup.Spawn.Z);
-            transform.rotation = Quaternion.identity;
+            transform.localPosition = new Vector3(_setup.Spawn.X, 0, _setup.Spawn.Z);
+            transform.localRotation = Quaternion.identity;
             Action = _setup.InitialAction;
             Result = NpcResult.Remained;
             Listening = false;
@@ -196,7 +196,7 @@ namespace FireDrill.Runtime
                 Plan(_graph.ZoneAt(new Vec3(spot.x, 0.1f, spot.z)), spot, 0f);
             }
             Walk(dt, agents);
-            if (_path.Count == 0 && Flat(transform.position, spot) <= _cfg.ArriveM * 2) _arrived = true;
+            if (_path.Count == 0 && Flat(transform.localPosition, spot) <= _cfg.ArriveM * 2) _arrived = true;
             return _arrived;
         }
 
@@ -209,7 +209,7 @@ namespace FireDrill.Runtime
         /// <summary>The exit with the lower smoke-weighted path cost: length × (1 + smoke_path_cost × zone D).</summary>
         private void PlanToExit()
         {
-            var from = new Vec3(transform.position.x, 0.1f, transform.position.z);
+            var from = new Vec3(transform.localPosition.x, 0.1f, transform.localPosition.z);
             IReadOnlyList<Vec3> best = null;
             float bestCost = float.MaxValue;
             foreach (var exit in _graph.Zones.Where(z => z.Type == ZoneType.Exit))
@@ -238,12 +238,12 @@ namespace FireDrill.Runtime
         {
             _path.Clear();
             if (zone == null) return;
-            var from = new Vec3(transform.position.x, 0.1f, transform.position.z);
+            var from = new Vec3(transform.localPosition.x, 0.1f, transform.localPosition.z);
             IReadOnlyList<Vec3> path;
             try { path = _graph.PathTo(from, zone); } catch { return; }
             var points = path.Select(p => new Vector3(p.X, 0, p.Z)).ToList();
             if (points.Count > 0) points.RemoveAt(points.Count - 1); // the zone's spawn/centroid: go to the target instead
-            var last = points.Count > 0 ? points[points.Count - 1] : transform.position;
+            var last = points.Count > 0 ? points[points.Count - 1] : transform.localPosition;
             var dir = target - last;
             var end = stopShortBy > 0f && dir.magnitude > stopShortBy ? target - dir.normalized * stopShortBy : target;
             if (stopShortBy <= 0f || dir.magnitude > stopShortBy) points.Add(end);
@@ -258,18 +258,18 @@ namespace FireDrill.Runtime
                 if (_doorPause <= 0f && _pendingDoor != null) { _doors.SetBySystem(_pendingDoor, true); _pendingDoor = null; }
                 return;
             }
-            while (_path.Count > 0 && Flat(transform.position, _path.Peek()) <= _cfg.ArriveM) _path.Dequeue(); // already there
+            while (_path.Count > 0 && Flat(transform.localPosition, _path.Peek()) <= _cfg.ArriveM) _path.Dequeue(); // already there
             if (_path.Count == 0) return;
             var target = _path.Peek();
             var door = DoorAt(target);
-            if (door != null && !_doors.IsOpen(door) && Flat(transform.position, target) <= _radius + 0.4f)
+            if (door != null && !_doors.IsOpen(door) && Flat(transform.localPosition, target) <= _radius + 0.4f)
             {
                 _pendingDoor = door; // stop, open, then go through (16.9: 0.5 s, left open)
                 _doorPause = _cfg.DoorPauseS;
                 Face(target);
                 return;
             }
-            var pos = transform.position;
+            var pos = transform.localPosition;
             var flat = new Vector3(target.x - pos.x, 0, target.z - pos.z);
             if (flat.magnitude <= _cfg.ArriveM) { _path.Dequeue(); return; }
             float speed = _cfg.WalkSpeedMps;
@@ -292,7 +292,7 @@ namespace FireDrill.Runtime
                     break;
                 }
             }
-            transform.position = pos + direction * step;
+            transform.localPosition = pos + direction * step;
             Face(target);
         }
 
@@ -301,7 +301,7 @@ namespace FireDrill.Runtime
             foreach (var other in agents)
             {
                 if (other == this || other.Done) continue;
-                var separation = other.transform.position - pos;
+                var separation = other.transform.localPosition - pos;
                 separation.y = 0f;
                 float ahead = Vector3.Dot(separation, direction);
                 if (ahead <= 0f) continue;
@@ -315,7 +315,7 @@ namespace FireDrill.Runtime
 
         /// <summary>Standing in a door opening (within body radius + 0.35 m of its centre): do not stop there.</summary>
         private bool InDoorway() =>
-            _graph.Edges.Any(e => e.Type == EdgeType.Door && Flat(transform.position, new Vector3(e.Center.X, 0, e.Center.Z)) < _radius + 0.35f);
+            _graph.Edges.Any(e => e.Type == EdgeType.Door && Flat(transform.localPosition, new Vector3(e.Center.X, 0, e.Center.Z)) < _radius + 0.35f);
 
         private string DoorAt(Vector3 p) =>
             _graph.Edges.FirstOrDefault(e => e.Type == EdgeType.Door && Mathf.Abs(e.Center.X - p.x) < 0.05f && Mathf.Abs(e.Center.Z - p.z) < 0.05f)?.Id;
@@ -342,8 +342,8 @@ namespace FireDrill.Runtime
 
         private void Face(Vector3 p)
         {
-            var d = new Vector3(p.x - transform.position.x, 0, p.z - transform.position.z);
-            if (d.sqrMagnitude > 1e-4f) transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
+            var d = new Vector3(p.x - transform.localPosition.x, 0, p.z - transform.localPosition.z);
+            if (d.sqrMagnitude > 1e-4f) transform.localRotation = Quaternion.LookRotation(d.normalized, Vector3.up);
         }
 
         private void Billboard()

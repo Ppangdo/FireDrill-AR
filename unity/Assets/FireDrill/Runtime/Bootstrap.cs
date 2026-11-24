@@ -108,7 +108,7 @@ namespace FireDrill.Runtime
             Items = new ItemInteractions(Building, Config.Graph, Config.Scenario, Config.Fire, rt, Fire, Recorder, Platform.Rig,
                                          Flow, Platform.Input);
             var brain = new NpcBrain(Config.NpcCache, Server);
-            Npcs = new NpcDirector(Config, engine, Doors, brain, Recorder, Platform.Rig, Flow, Fire, Platform.Input, transform);
+            Npcs = new NpcDirector(Config, engine, Doors, brain, Recorder, Platform.Rig, Flow, Fire, Platform.Input, Building.transform);
             Npcs.Said += (npc, line) => Say($"{npc.Name}: {line}");
             Exposure = new PlayerExposure(Config.Fire, Fire, Platform.Rig, Items.Inventory, Recorder, Flow);
             BuildEffects(engine, rt);
@@ -148,7 +148,7 @@ namespace FireDrill.Runtime
         private void BuildEffects(IFireEngine engine, RuntimeConfig rt)
         {
             var fx = new GameObject("Effects");
-            fx.transform.SetParent(transform, false);
+            fx.transform.SetParent(Building.transform, false);
             Smoke = fx.AddComponent<SmokeRenderer>();
             Smoke.Init(Config.Graph, engine, Platform.Rig, Config.Fire, rt);
             var fireGo = new GameObject("Fire");
@@ -158,11 +158,12 @@ namespace FireDrill.Runtime
             Body = fx.AddComponent<BodyEffects>();
             Body.Init(Platform, rt);
             Audio = fx.AddComponent<AudioFx>();
-            Audio.Init(FireView.transform.position, rt);
+            Audio.Init(FireView.transform.localPosition, rt);
             var spray = new GameObject("ExtinguisherStream");
             spray.transform.SetParent(fx.transform, false);
             _sprayStream = spray.AddComponent<LineRenderer>();
             _sprayStream.sharedMaterial = Materials.Transparent(new Color(0.96f, 0.98f, 1f, 0.64f));
+            _sprayStream.useWorldSpace = false;
             _sprayStream.positionCount = 2;
             _sprayStream.startWidth = 0.055f;
             _sprayStream.endWidth = 0.34f;
@@ -386,8 +387,8 @@ namespace FireDrill.Runtime
             _sprayStream.enabled = Items.IsSpraying;
             if (!Items.IsSpraying) return;
             var view = camera.transform;
-            _sprayStream.SetPosition(0, view.TransformPoint(new Vector3(0.23f, -0.22f, 0.35f)));
-            _sprayStream.SetPosition(1, end);
+            _sprayStream.SetPosition(0, _sprayStream.transform.InverseTransformPoint(view.TransformPoint(new Vector3(0.23f, -0.22f, 0.35f))));
+            _sprayStream.SetPosition(1, _sprayStream.transform.InverseTransformPoint(end));
         }
 
         private void OnDestroy()

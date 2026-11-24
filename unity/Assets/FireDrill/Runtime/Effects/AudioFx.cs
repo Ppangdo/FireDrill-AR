@@ -20,7 +20,7 @@ namespace FireDrill.Runtime
         {
             _cfg = rt.Audio;
             _crackle = Source("Crackle", Noise(2f, brown: true), loop: true, spatial: true);
-            _crackle.transform.position = firePosition + Vector3.up * 0.5f;
+            _crackle.transform.localPosition = firePosition + Vector3.up * 0.5f;
             _crackle.volume = _cfg.CrackleVolume;
             _alarm = Source("Alarm", Beep(_cfg.AlarmHz, _cfg.AlarmOnS, _cfg.AlarmOffS), loop: true, spatial: false);
             _oneShot = Source("OneShot", null, loop: false, spatial: false);

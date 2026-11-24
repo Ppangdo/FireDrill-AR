@@ -59,6 +59,26 @@ namespace FireDrill.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator Realignment_PreservesNpcZoneAndMovesFireAndCrackleTogether()
+        {
+            var boot = Launch("walk_play", out _);
+            yield return Harness.WaitFor(() => boot.Flow.State == FlowState.Fire, 20f, () => "no fire");
+            var root = boot.Building.transform;
+            var agent = boot.Npcs.Agents["npc_junho"];
+            var zone = agent.Zone;
+            var before = root.InverseTransformPoint(agent.transform.position);
+            var flame = root.InverseTransformPoint(boot.FireView.transform.position);
+            var sound = boot.Audio.transform.Find("Crackle");
+            var audioPoint = root.InverseTransformPoint(sound.position);
+            root.SetPositionAndRotation(new Vector3(11, 1, -4), Quaternion.Euler(0, 67, 0));
+            Assert.AreEqual(zone, agent.Zone);
+            Assert.Less(Vector3.Distance(root.TransformPoint(before), agent.transform.position), 0.001f);
+            Assert.Less(Vector3.Distance(root.TransformPoint(flame), boot.FireView.transform.position), 0.001f);
+            Assert.Less(Vector3.Distance(root.TransformPoint(audioPoint), sound.position), 0.001f);
+            foreach (var ps in boot.FireView.GetComponentsInChildren<ParticleSystem>())
+                Assert.AreEqual(ParticleSystemSimulationSpace.Local, ps.main.simulationSpace);
+        }
+        [UnityTest]
         public IEnumerator ContinuousSpray_RequiresAimAndExtinguishesBeforeRelease()
         {
             var boot = Launch("walk_play", out var player);
