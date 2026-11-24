@@ -10,6 +10,13 @@ namespace FireDrill.Runtime
         public bool Ready => true;
         public Matrix4x4 BuildingToWorld => transform.localToWorldMatrix;
 
+        // Sampling the tracked camera in the current map frame leaves the camera outside the map hierarchy.
+        public Pose ToBuildingPose(Pose worldPose)
+        {
+            return new Pose(transform.InverseTransformPoint(worldPose.position),
+                Quaternion.Inverse(transform.rotation) * worldPose.rotation);
+        }
+
         public readonly Dictionary<string, ZoneView> Zones = new Dictionary<string, ZoneView>();
         public readonly Dictionary<string, DoorView> Doors = new Dictionary<string, DoorView>();
         public readonly Dictionary<string, ObjectView> Objects = new Dictionary<string, ObjectView>();

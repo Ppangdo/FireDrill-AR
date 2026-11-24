@@ -366,13 +366,15 @@ namespace FireDrill.Runtime
         private void UpdateExtinguisher(float dt)
         {
             var camera = Platform.Camera;
-            bool held = Platform.Input is IContinuousSprayInput input && input.SprayHeld && camera != null &&
-                Items.Inventory.HandKind == "extinguisher";
+            var hand = Platform.Input as IAimSource;
+            Ray ray = default;
+            bool held = Platform.Input is IContinuousSprayInput input && input.SprayHeld &&
+                Items.Inventory.HandKind == "extinguisher" && SprayAim.TryResolve(hand, camera, out ray);
             bool aimedAtFire = false;
             Vector3 end = default;
             if (held)
             {
-                var ray = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+
                 float range = Config.Fire.ExtinguishRangeM;
                 end = ray.GetPoint(range);
                 if (Physics.Raycast(ray, out var hit, range, ~0, QueryTriggerInteraction.Collide))
@@ -386,8 +388,8 @@ namespace FireDrill.Runtime
             Audio.SetSpray(Items.IsSpraying);
             _sprayStream.enabled = Items.IsSpraying;
             if (!Items.IsSpraying) return;
-            var view = camera.transform;
-            _sprayStream.SetPosition(0, _sprayStream.transform.InverseTransformPoint(view.TransformPoint(new Vector3(0.23f, -0.22f, 0.35f))));
+            var start = hand != null ? ray.origin : camera.transform.TransformPoint(new Vector3(0.23f, -0.22f, 0.35f));
+            _sprayStream.SetPosition(0, _sprayStream.transform.InverseTransformPoint(start));
             _sprayStream.SetPosition(1, _sprayStream.transform.InverseTransformPoint(end));
         }
 

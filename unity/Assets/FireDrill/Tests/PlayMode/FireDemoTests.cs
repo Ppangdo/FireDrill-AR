@@ -58,6 +58,51 @@ namespace FireDrill.Tests.PlayMode
             Assert.AreEqual(boot.Recorder.Events.Count, Harness.FileLines(boot.LastRunFile).Length);
         }
 
+        private sealed class TestHand : IAimSource
+        {
+            public bool Tracked;
+            public bool TryGetAimRay(out Ray ray)
+            {
+                ray = new Ray(Vector3.right, Vector3.up);
+                return Tracked;
+            }
+        }
+
+        [Test]
+        public void LostHand_DoesNotSwitchToCameraAim()
+        {
+            var go = new GameObject("AimCamera");
+            try
+            {
+                var camera = go.AddComponent<Camera>();
+                var hand = new TestHand { Tracked = true };
+                Assert.IsTrue(SprayAim.TryResolve(hand, camera, out var ray));
+                Assert.AreEqual(Vector3.right, ray.origin);
+                hand.Tracked = false;
+                Assert.IsFalse(SprayAim.TryResolve(hand, camera, out _));
+                Assert.IsTrue(SprayAim.TryResolve(null, camera, out ray));
+                Assert.Less(Vector3.Angle(camera.transform.forward, ray.direction), 0.01f);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void TrackedCameraPose_IsRelativeToAlignedBuilding()
+        {
+            var go = new GameObject("Building");
+            try
+            {
+                var building = go.AddComponent<BuildingView>();
+                go.transform.SetPositionAndRotation(Vector3.right * 10, Quaternion.Euler(0, 75, 0));
+                var position = new Vector3(1, 1.6f, 3);
+                var rotation = Quaternion.Euler(-20, 35, 0);
+                var pose = building.ToBuildingPose(new Pose(go.transform.TransformPoint(position),
+                    go.transform.rotation * rotation));
+                Assert.Less(Vector3.Distance(position, pose.position), 0.001f);
+                Assert.Less(Quaternion.Angle(rotation, pose.rotation), 0.1f);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
         [UnityTest]
         public IEnumerator Realignment_PreservesNpcZoneAndMovesFireAndCrackleTogether()
         {

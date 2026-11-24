@@ -47,6 +47,22 @@ namespace FireDrill.Runtime
         float HeldUseSeconds { get; }
     }
 
+    /// <summary>World-space ray from the tracked hand. False while tracking is lost.</summary>
+    public interface IAimSource
+    {
+        bool TryGetAimRay(out Ray ray);
+    }
+
+    public static class SprayAim
+    {
+        public static bool TryResolve(IAimSource hand, Camera camera, out Ray ray)
+        {
+            if (hand != null) return hand.TryGetAimRay(out ray);
+            ray = camera != null ? camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)) : default;
+            return camera != null;
+        }
+    }
+
     public interface IContinuousSprayInput
     {
         bool SprayHeld { get; }
