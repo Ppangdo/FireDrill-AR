@@ -21,6 +21,36 @@ namespace FireDrill.Tests.PlayMode
         // ---- scene -----------------------------------------------------------
 
         [UnityTest]
+        public IEnumerator BuildingRoot_RetainsDoorAndZoneAfterRealignment()
+        {
+            var cfg = ConfigSet.Load();
+            var parent = new GameObject("AlignedFloor");
+            try
+            {
+                parent.transform.SetPositionAndRotation(new Vector3(10, 1, -4), Quaternion.Euler(0, 37, 0));
+                var view = SceneBuilder.Build(cfg.Graph, cfg.Runtime.Scene, parent.transform);
+                var edge = cfg.Graph.Edges.First(e => e.Type == EdgeType.Door && e.Handle.HasValue);
+                var door = view.Doors[edge.Id];
+                var handle = door.transform.Find("Handle");
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    if (pass == 1)
+                        view.transform.SetLocalPositionAndRotation(Vector3.forward, Quaternion.Euler(0, 91, 0));
+                    door.SetOpen(true, instant: true);
+                    door.SetOpen(false, instant: true);
+                    yield return new WaitForFixedUpdate();
+                    var expected = view.BuildingToWorld.MultiplyPoint3x4(SceneBuilder.ToWorld(edge.Handle.Value));
+                    Assert.Less(Vector3.Distance(expected, handle.position), 0.001f);
+                    var zone = cfg.Graph.Zone(edge.From);
+                    var p = InteriorPoint(zone);
+                    var origin = view.transform.TransformPoint(new Vector3(p.x, 1, p.y));
+                    Assert.IsTrue(Physics.Raycast(origin, Vector3.down, out var hit, 2f));
+                    Assert.AreEqual(view.Zones[zone.Id].Floor, hit.collider.gameObject);
+                }
+            }
+            finally { Object.DestroyImmediate(parent); }
+        }
+        [UnityTest]
         public IEnumerator SceneBuilder_EveryZoneHasFloorCeilingAndWalls()
         {
             var cfg = ConfigSet.Load();

@@ -50,7 +50,7 @@ namespace FireDrill.Runtime
             var centroid = new Vector3(pts.Average(p => p.x), zone.CeilingH - 0.1f, pts.Average(p => p.y));
             var lightGo = new GameObject("Light");
             lightGo.transform.SetParent(go.transform, false);
-            lightGo.transform.position = centroid;
+            lightGo.transform.localPosition = centroid;
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Point;
             light.intensity = cfg.LightIntensity;
@@ -65,7 +65,7 @@ namespace FireDrill.Runtime
                 var prim = GameObject.CreatePrimitive(shape.Shape == "cylinder" ? PrimitiveType.Cylinder : PrimitiveType.Cube);
                 prim.name = obj.Id;
                 prim.transform.SetParent(go.transform, false);
-                prim.transform.position = ToWorld(obj.Pos);
+                prim.transform.localPosition = ToWorld(obj.Pos);
                 // Unity's cylinder primitive is 2 m tall: halve y so size_m is the real height.
                 prim.transform.localScale = new Vector3(shape.SizeM[0], shape.Shape == "cylinder" ? shape.SizeM[1] / 2f : shape.SizeM[1], shape.SizeM[2]);
                 prim.GetComponent<Renderer>().sharedMaterial = mats.Get(shape.Color);
@@ -87,7 +87,7 @@ namespace FireDrill.Runtime
             var stand = GameObject.CreatePrimitive(PrimitiveType.Cube);
             stand.name = "Stand_" + obj.Id;
             stand.transform.SetParent(parent, false);
-            stand.transform.position = new Vector3(obj.Pos.X, top / 2f, obj.Pos.Z);
+            stand.transform.localPosition = new Vector3(obj.Pos.X, top / 2f, obj.Pos.Z);
             stand.transform.localScale = new Vector3(shape.SizeM[0] + cfg.WallThicknessM, top,
                                                      shape.SizeM[2] + cfg.WallThicknessM);
             stand.GetComponent<Renderer>().sharedMaterial = mats.Get(cfg.Colors["door"]);
@@ -216,8 +216,8 @@ namespace FireDrill.Runtime
             var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wall.name = "Wall";
             wall.transform.SetParent(parent, false);
-            wall.transform.position = new Vector3(mid.x, (y0 + y1) / 2f, mid.y);
-            wall.transform.rotation = Quaternion.FromToRotation(Vector3.right, new Vector3(d.x, 0, d.y));
+            wall.transform.localPosition = new Vector3(mid.x, (y0 + y1) / 2f, mid.y);
+            wall.transform.localRotation = Quaternion.FromToRotation(Vector3.right, new Vector3(d.x, 0, d.y));
             wall.transform.localScale = new Vector3(b - a, y1 - y0, thickness);
             wall.GetComponent<Renderer>().sharedMaterial = mat;
             return wall;
@@ -240,7 +240,7 @@ namespace FireDrill.Runtime
 
             var pivot = new GameObject("Door_" + edge.Id);
             pivot.transform.SetParent(view.transform, false);
-            pivot.transform.position = hinge;
+            pivot.transform.localPosition = hinge;
             var closed = Quaternion.FromToRotation(Vector3.right, latchDir);
             var open = Quaternion.FromToRotation(latchDir, normal) * closed;
 
@@ -255,8 +255,8 @@ namespace FireDrill.Runtime
             var knob = GameObject.CreatePrimitive(PrimitiveType.Cube);
             knob.name = "Handle";
             knob.transform.SetParent(pivot.transform, false);
-            pivot.transform.rotation = closed;
-            knob.transform.position = new Vector3(handle.x, edge.Handle?.Y ?? 1f, handle.z);
+            pivot.transform.localRotation = closed;
+            knob.transform.localPosition = Quaternion.Inverse(closed) * (new Vector3(handle.x, edge.Handle?.Y ?? 1f, handle.z) - hinge);
             knob.transform.localRotation = Quaternion.identity;
             // handle_size_m: x = length through the leaf (both sides), y/z = cross-section.
             knob.transform.localScale = new Vector3(cfg.HandleSizeM[1], cfg.HandleSizeM[2], cfg.HandleSizeM[0]);
@@ -283,8 +283,8 @@ namespace FireDrill.Runtime
             var sign = GameObject.CreatePrimitive(PrimitiveType.Cube);
             sign.name = "ExitSign_" + edge.Id;
             sign.transform.SetParent(view.transform, false);
-            sign.transform.position = center + normal * (cfg.WallThicknessM / 2f + cfg.ExitSignSizeM[2] / 2f) + Vector3.up * cfg.ExitSignHeightM;
-            sign.transform.rotation = Quaternion.FromToRotation(Vector3.right, along);
+            sign.transform.localPosition = center + normal * (cfg.WallThicknessM / 2f + cfg.ExitSignSizeM[2] / 2f) + Vector3.up * cfg.ExitSignHeightM;
+            sign.transform.localRotation = Quaternion.FromToRotation(Vector3.right, along);
             sign.transform.localScale = new Vector3(cfg.ExitSignSizeM[0], cfg.ExitSignSizeM[1], cfg.ExitSignSizeM[2]);
             sign.GetComponent<Renderer>().sharedMaterial = mats.Get(cfg.Colors["exit_sign"], unlit: true);
             UnityEngine.Object.Destroy(sign.GetComponent<Collider>());
@@ -322,7 +322,7 @@ namespace FireDrill.Runtime
             DecorativeBox(name, parent, position, size, rotation, mats.Get("#18334D", unlit: true));
             var label = new GameObject(name + "_Label");
             label.transform.SetParent(parent, false);
-            label.transform.SetPositionAndRotation(position + normal * (size.z / 2f + Eps), rotation);
+            label.transform.SetLocalPositionAndRotation(position + normal * (size.z / 2f + Eps), rotation);
             var text = label.AddComponent<TextMesh>();
             text.text = caption;
             text.anchor = TextAnchor.MiddleCenter;
@@ -338,7 +338,7 @@ namespace FireDrill.Runtime
             var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = name;
             box.transform.SetParent(parent, false);
-            box.transform.SetPositionAndRotation(position, rotation);
+            box.transform.SetLocalPositionAndRotation(position, rotation);
             box.transform.localScale = size;
             box.GetComponent<Renderer>().sharedMaterial = material;
             box.GetComponent<Collider>().enabled = false;

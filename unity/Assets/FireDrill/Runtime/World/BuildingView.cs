@@ -5,8 +5,11 @@ using UnityEngine;
 namespace FireDrill.Runtime
 {
     /// <summary>What SceneBuilder made, by id. Presentation only: state lives in GameFlow / Interactables.</summary>
-    public sealed class BuildingView : MonoBehaviour
+    public sealed class BuildingView : MonoBehaviour, ISpaceProvider
     {
+        public bool Ready => true;
+        public Matrix4x4 BuildingToWorld => transform.localToWorldMatrix;
+
         public readonly Dictionary<string, ZoneView> Zones = new Dictionary<string, ZoneView>();
         public readonly Dictionary<string, DoorView> Doors = new Dictionary<string, DoorView>();
         public readonly Dictionary<string, ObjectView> Objects = new Dictionary<string, ObjectView>();
@@ -77,7 +80,7 @@ namespace FireDrill.Runtime
         private void Apply(float p)
         {
             _progress = p;
-            transform.rotation = Quaternion.Slerp(_closed, _open, Mathf.SmoothStep(0, 1, p));
+            transform.localRotation = Quaternion.Slerp(_closed, _open, Mathf.SmoothStep(0, 1, p));
         }
     }
 }
