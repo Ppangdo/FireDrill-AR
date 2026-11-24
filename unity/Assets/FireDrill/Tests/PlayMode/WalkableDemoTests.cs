@@ -18,6 +18,33 @@ namespace FireDrill.Tests.PlayMode
         [TearDown]
         public void TearDown() => Harness.Cleanup();
 
+        [Test]
+        public void TrackedSpace_RequiresFreshPoseAndConfirmationAfterLoss()
+        {
+            var root = new GameObject("Floor");
+            try
+            {
+                var space = new TrackedBuildingSpace(root.AddComponent<BuildingView>());
+                root.transform.position = Vector3.right;
+                space.Observe(10, new Pose(Vector3.right, Quaternion.identity));
+                Assert.IsFalse(space.TryReadHead(out _, out _));
+                space.ConfirmAlignment();
+                Assert.IsTrue(space.TryReadHead(out var head, out var time));
+                Assert.AreEqual(Vector3.zero, head.position);
+                Assert.AreEqual(10, time);
+                space.LoseTracking();
+                space.Observe(10, Pose.identity);
+                Assert.IsFalse(space.Tracking);
+                space.Observe(11, Pose.identity);
+                Assert.IsFalse(space.Ready);
+                space.ConfirmAlignment();
+                Assert.IsTrue(space.TryReadHead(out head, out time));
+                Assert.AreEqual(Vector3.left, head.position);
+                Assert.AreEqual(11, time);
+            }
+            finally { Object.DestroyImmediate(root); }
+        }
+
         // ---- scene -----------------------------------------------------------
 
         [UnityTest]

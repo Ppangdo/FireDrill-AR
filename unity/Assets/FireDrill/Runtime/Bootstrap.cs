@@ -333,6 +333,8 @@ namespace FireDrill.Runtime
         private void Update()
         {
             if (Flow == null) return;
+            if (Platform.Space is TrackedBuildingSpace tracked)
+                Flow.SetSpaceTracking(tracked.Tracking, tracked.Ready);
             Server.Update(Time.unscaledDeltaTime);
             if (_bootReady && Flow.State == FlowState.Boot) Flow.BootDone();
             else if (_autoBegin) { _autoBegin = false; Begin(BootstrapOptions.ParticipantCode); }
@@ -349,7 +351,7 @@ namespace FireDrill.Runtime
             Dialogue.Update(Time.deltaTime);
             bool playing = Flow.State == FlowState.Tutorial || Flow.State == FlowState.PreFire || Flow.State == FlowState.Fire;
             Platform.UiFocus = !playing || Flow.Paused || Ui.WantsCursor;
-            Recorder.Update(); // ZONE_ENTER into the exit is logged before the run ends
+            if (!Flow.Paused) Recorder.Update(); // ZONE_ENTER into the exit is logged before the run ends
             if (Subtitle != null && Time.realtimeSinceStartup > _subtitleUntil) Subtitle = null;
             var phase = Fire.Engine.Phase;
             Audio.SetFire(Flow.State == FlowState.Fire && !Flow.Paused &&

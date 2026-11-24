@@ -12,6 +12,8 @@
 - 검증: 앞선 정지 사유 커밋 EditMode 110/110. 이번 Runtime과 PlayMode 테스트 어셈블리는 Unity Bee 응답 파일과 Roslyn으로 컴파일 확인했다. PlayMode 재시도는 라이선스 오류 198(out/root-play.log)로 테스트 시작 전 중단됐다. 라이선스 활성화 후 AGENTS.md의 PlayMode 명령부터 재실행한다.
 - 동적 정렬: NPC 이동·경로·구역·거리와 화재·연기·공간 음원·분사선을 건물 루트에 연결했다. NPC 이름표는 월드 카메라를 향한다. 동적 재정렬 테스트를 추가했고 Runtime·PlayMode 어셈블리는 Roslyn 컴파일 성공. Unity 실행은 out/dynamic-play.log에서 라이선스 198로 중단됐다.
 - 다음: 라이선스 활성화 뒤 전체 PlayMode 재실행. 카메라용 BuildingView.ToBuildingPose 및 선택적 IAimSource 분사 경로까지 구현. 손 광선 유실 시 분사 중단, PC는 중앙 광선 유지. 두 경로와 회전·이동 루트 자세 역변환 테스트를 추가했다. 이번 Runtime/PlayMode 컴파일 성공, 실행은 aim-play.log 라이선스 198. 다음 구현은 실제 모바일 플랫폼 어댑터에서 추적 프레임의 pose/시각/유효성을 넘기고 정지 사유와 연결하는 단계다. PC 브랜치 병합 시 Bootstrap·상호작용 변경 대조 필요.
+- 모바일 추적 입력 뼈대: TrackedBuildingSpace는 세션별 단조 나노초 시각과 월드 카메라 자세를 받아 건물 좌표로 제공한다. 추적 상실 후에는 새 프레임과 정렬 확인이 모두 필요하다. Bootstrap은 추적·정렬 정지 사유를 한 번에 갱신하고, 정지 중 구역·자세 샘플 및 탈출 판정을 보류한다. Runtime과 PlayMode 어셈블리는 Roslyn으로 컴파일했다. 새 복구 테스트는 Unity 라이선스 오류 198로 실행 전 중단(out/tracking.log).
+- 다음 연결 지점: 실제 모바일 플랫폼에서 ARCore 세션마다 TrackedBuildingSpace를 생성해 Space로 노출한다. 촬영 시각과 대응하는 자세를 Observe에 전달하고 프레임 중단·추적 상실 시 LoseTracking을 호출한다. A·B 정렬 및 독립 문틀 교관 확인 뒤 ConfirmAlignment를 호출한다. 현재 이 공급자와 화면은 아직 없고 S26 APK 실측 전이다.
 - 남은 실기: 케이스 확보, 0단계 광학/중단·자세, 0b 손 깊이 실험. 모바일 카메라·렌즈·손 추론은 아직 미구현이다. 기존 마커 APK는 이 검수에 사용하지 않는다.
 ## 한 줄 요약
 명세서 15장의 0~7단계를 모두 끝내 main에 병합했다. **PC 데모는 처음부터 끝까지(시작 화면 → 튜토리얼 → 화재 → 결말 → 리포트) 자동 테스트로는 돈다.** 남은 것은 8단계(사람이 직접 플레이하며 다듬기)다. 마감은 2026-12-18.

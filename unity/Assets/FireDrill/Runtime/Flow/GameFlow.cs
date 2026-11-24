@@ -104,7 +104,7 @@ namespace FireDrill.Runtime
 
         public void ReachedExit()
         {
-            if (State == FlowState.Fire) EndRun(Outcome.Escaped);
+            if (!Paused && State == FlowState.Fire) EndRun(Outcome.Escaped);
         }
 
         public void FedReachedOne()
@@ -138,6 +138,15 @@ namespace FireDrill.Runtime
         {
             if (State == FlowState.Aborted) return;
             UpdatePauseReasons(active ? PauseReasons | reason : PauseReasons & ~reason);
+        }
+
+        public void SetSpaceTracking(bool tracking, bool aligned)
+        {
+            if (State == FlowState.Aborted) return;
+            var next = PauseReasons & ~(PauseReason.TrackingLost | PauseReason.Realigning);
+            if (!tracking) next |= PauseReason.TrackingLost;
+            if (!aligned) next |= PauseReason.Realigning;
+            UpdatePauseReasons(next);
         }
 
         private void UpdatePauseReasons(PauseReason next)
