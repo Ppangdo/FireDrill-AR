@@ -1,0 +1,23 @@
+{
+    "name": "FireDrill.Platform.Mobile.Runtime",
+    "rootNamespace": "FireDrill.Platform.Mobile",
+    "references": [
+        "FireDrill.Core",
+        "FireDrill.Runtime",
+        "Unity.InputSystem",
+        "Unity.XR.ARFoundation",
+        "Unity.XR.ARSubsystems",
+        "Unity.XR.CoreUtils"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Newtonsoft.Json.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

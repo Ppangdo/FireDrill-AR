@@ -29,6 +29,10 @@ namespace FireDrill.Runtime
         public ConfigSet Config;
         public Transform Parent;
         public BuildingView Building;
+        /// <summary>The building map the scene was built from (zone graph and, on mobile, the A/B anchors).</summary>
+        public IFloorMapSource Map;
+        /// <summary>mobile_runtime.json, null unless the platform is "mobile".</summary>
+        public MobileRuntimeConfig Mobile;
         /// <summary>Extra arguments (e.g. play script path for "scripted").</summary>
         public IReadOnlyDictionary<string, string> Args = new Dictionary<string, string>();
     }

@@ -16,6 +16,8 @@ namespace FireDrill.Runtime
         public static bool? Offline;                // default: app_config.offline
         public static string ParticipantCode;       // set → start without waiting for the start button
         public static bool DebugOverlay;            // developer overlay visible from the start (F1 toggles it)
+        public static ScenePresentation? Presentation; // default: visible on PC, mobile_runtime.json on "mobile"
+        public static Func<ConfigSet, MobileRuntimeConfig, IFloorMapSource> MapSource; // default: zone_graph.json
         public static Dictionary<string, string> PlatformArgs = new Dictionary<string, string>();
 
         public static void Reset()
@@ -23,6 +25,8 @@ namespace FireDrill.Runtime
             ConfigDir = LogDir = Platform = ServerUrl = ParticipantCode = null;
             Offline = null;
             DebugOverlay = false;
+            Presentation = null;
+            MapSource = null;
             PlatformArgs = new Dictionary<string, string>();
         }
     }
@@ -34,6 +38,9 @@ namespace FireDrill.Runtime
         public ConfigSet Config { get; private set; }
         public string ConfigError { get; private set; }
         public BuildingView Building { get; private set; }
+        public IFloorMapSource Map { get; private set; }
+        /// <summary>mobile_runtime.json when the platform is "mobile", else null.</summary>
+        public MobileRuntimeConfig Mobile { get; private set; }
         public IPlatform Platform { get; private set; }
         public GameFlow Flow { get; private set; }
         public RunRecorder Recorder { get; private set; }
@@ -64,12 +71,21 @@ namespace FireDrill.Runtime
         private bool _waitingForStart;
         private bool _bootReady;
         private bool _autoBegin;
+        private bool _beginWhenCalibrated; // the platform runs Calibration itself (mobile alignment + standing height)
 
         private void Awake()
         {
+            var platformName = BootstrapOptions.Platform;
             try
             {
-                Config = ConfigSet.Load(BootstrapOptions.ConfigDir);
+                var configDir = BootstrapOptions.ConfigDir ?? (PackedConfig.NeedsUnpack ? PackedConfig.Unpack() : null);
+                Config = ConfigSet.Load(configDir);
+                platformName ??= Config.App.Platform;
+                if (platformName == "mobile") Mobile = MobileRuntimeConfig.Load(Config.Directory);
+                Map = BootstrapOptions.MapSource?.Invoke(Config, Mobile) ?? new ConfigFloorMapSource(Config, Mobile?.Alignment);
+                // Every module still reads Config.Graph. A converted floor map must replace it there first.
+                if (!ReferenceEquals(Map.Graph, Config.Graph))
+                    throw new ConfigException("floor map", "a map source other than zone_graph.json is not wired into the modules yet");
             }
             catch (Exception e)
             {
@@ -86,12 +102,14 @@ namespace FireDrill.Runtime
             Font signFont = null;
             if (Font.GetOSInstalledFontNames().Contains(rt.Ui.FallbackOsFont))
                 signFont = Font.CreateDynamicFontFromOSFont(rt.Ui.FallbackOsFont, rt.Ui.FontSamplingPt);
-            Building = SceneBuilder.Build(Config.Graph, rt.Scene, transform, signFont);
+            var presentation = BootstrapOptions.Presentation ?? Mobile?.Presentation ?? ScenePresentation.Visible;
+            Building = SceneBuilder.Build(Map.Graph, rt.Scene, transform, signFont, presentation);
 
             var engine = new FireEngine();
-            Platform = PlatformRegistry.Create(BootstrapOptions.Platform ?? app.Platform, new PlatformContext
+            Platform = PlatformRegistry.Create(platformName, new PlatformContext
             {
-                Config = Config, Parent = transform, Building = Building, Args = BootstrapOptions.PlatformArgs,
+                Config = Config, Parent = transform, Building = Building, Map = Map, Mobile = Mobile,
+                Args = BootstrapOptions.PlatformArgs,
             });
             GameFlow flow = null;
             Recorder = new RunRecorder(Config.Graph, engine, Platform.Rig, () => flow.T, () => Exposure?.Fed ?? 0f,
@@ -105,6 +123,7 @@ namespace FireDrill.Runtime
             };
             Doors = new DoorInteractions(Building, Config.Graph, Config.Scenario, Fire, Recorder, Platform.Rig, Flow, rt.Pc,
                                          Platform.Input, Config.Evaluation);
+            if (Platform is IDoorStateConsumer doorAware) doorAware.IsDoorOpen = Doors.IsOpen;
             Items = new ItemInteractions(Building, Config.Graph, Config.Scenario, Config.Fire, rt, Fire, Recorder, Platform.Rig,
                                          Flow, Platform.Input);
             var brain = new NpcBrain(Config.NpcCache, Server);
@@ -275,6 +294,7 @@ namespace FireDrill.Runtime
             if (to == FlowState.Calibration)
             {
                 if (BootstrapOptions.ParticipantCode != null) _autoBegin = true; // next frame: no nested state changes
+                else if (Platform is IPlatformCalibration) _beginWhenCalibrated = true;
                 else _waitingForStart = true;
             }
         }
@@ -338,6 +358,12 @@ namespace FireDrill.Runtime
             Server.Update(Time.unscaledDeltaTime);
             if (_bootReady && Flow.State == FlowState.Boot) Flow.BootDone();
             else if (_autoBegin) { _autoBegin = false; Begin(BootstrapOptions.ParticipantCode); }
+            else if (_beginWhenCalibrated && Flow.State == FlowState.Calibration &&
+                     Platform is IPlatformCalibration cal && cal.CalibrationDone)
+            {
+                _beginWhenCalibrated = false;
+                Begin(cal.ParticipantCode);
+            }
             UpdateExtinguisher(Time.deltaTime);
             Flow.Tick(Time.deltaTime);
             Fire.Update();
