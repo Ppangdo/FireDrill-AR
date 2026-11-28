@@ -63,6 +63,7 @@ namespace FireDrill.Platform.Mobile.Editor
             const BuildTargetGroup group = BuildTargetGroup.Android;
             var platform = NamedBuildTarget.Android;
             var id = PlayerSettings.GetApplicationIdentifier(platform);
+            var oldProductName = PlayerSettings.productName; // launcher label, restored below
             var backend = PlayerSettings.GetScriptingBackend(platform);
             var arch = PlayerSettings.Android.targetArchitectures;
             var minSdk = PlayerSettings.Android.minSdkVersion;
@@ -97,6 +98,7 @@ namespace FireDrill.Platform.Mobile.Editor
                     QualitySettings.renderPipeline = null;
                 }
                 PlayerSettings.SetApplicationIdentifier(platform, "com.firedrill.mobile.floorprobe");
+                PlayerSettings.productName = "정렬실험"; // distinct launcher label per test app
                 PlayerSettings.SetScriptingBackend(platform, ScriptingImplementation.IL2CPP);
                 PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
                 PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
@@ -144,6 +146,7 @@ namespace FireDrill.Platform.Mobile.Editor
                 }
                 QualitySettings.SetQualityLevel(quality, false);
                 PlayerSettings.SetApplicationIdentifier(platform, id);
+                PlayerSettings.productName = oldProductName;
                 PlayerSettings.SetScriptingBackend(platform, backend);
                 PlayerSettings.Android.targetArchitectures = arch;
                 PlayerSettings.Android.minSdkVersion = minSdk;
