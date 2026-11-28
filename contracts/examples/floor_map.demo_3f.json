@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "floor_map_id": "fm_demo_3f",
+  "version": 1,
+  "building_id": "demo_3f",
+  "created_at": "2026-11-28T18:00:00+09:00",
+  "device": "example (demo_3f written by hand)",
+  "anchors": {
+    "baseline_m": 20,
+    "A": {"pos": [0, 0, 0], "photo": null, "note": "남쪽 계단 앞 복도 서쪽 바닥 모서리"},
+    "B": {"pos": [0, 0, 20], "photo": null, "note": "303호 앞 복도 서쪽 벽과 바닥이 만나는 기둥 모서리"}
+  },
+  "zones": [
+    {"id": "z_corr_s", "type": "corridor", "name": "남쪽 복도", "polygon": [[0, 0], [2, 0], [2, 8], [0, 8]], "ceiling_h": 2.6},
+    {"id": "z_corr_m", "type": "corridor", "name": "중간 복도", "polygon": [[0, 8], [2, 8], [2, 16], [0, 16]], "ceiling_h": 2.6},
+    {"id": "z_corr_n", "type": "corridor", "name": "북쪽 복도", "polygon": [[0, 16], [2, 16], [2, 24], [0, 24]], "ceiling_h": 2.6},
+    {"id": "z_exit_stair_b", "type": "exit", "name": "남쪽 계단", "polygon": [[0, -3], [2, -3], [2, 0], [0, 0]], "ceiling_h": 2.6},
+    {"id": "z_exit_stair_a", "type": "exit", "name": "북쪽 계단", "polygon": [[0, 24], [2, 24], [2, 27], [0, 27]], "ceiling_h": 2.6},
+    {"id": "z_elev_lobby", "type": "elevator_lobby", "name": "엘리베이터 로비", "polygon": [[-4, 10], [0, 10], [0, 14], [-4, 14]], "ceiling_h": 2.6},
+    {"id": "z_room_301", "type": "room", "name": "301호 강의실", "polygon": [[2, 2], [10, 2], [10, 8], [2, 8]], "ceiling_h": 2.6},
+    {"id": "z_lab_302", "type": "room", "name": "302호 실습실", "polygon": [[2, 10], [10, 10], [10, 16], [2, 16]], "ceiling_h": 2.6, "spawn": [6, 0, 13]},
+    {"id": "z_storage_303", "type": "room", "name": "303호 창고", "polygon": [[2, 18], [10, 18], [10, 22], [2, 22]], "ceiling_h": 2.6}
+  ],
+  "edges": [
+    {"id": "e_301_door", "from": "z_room_301", "to": "z_corr_s", "type": "door", "jamb_left": [2, 0, 4.55], "jamb_right": [2, 0, 5.45], "top_y": 2.0, "handle": [2, 1.0, 5.35], "side_from_handle": null, "door_open": false},
+    {"id": "e_302_door", "from": "z_lab_302", "to": "z_corr_m", "type": "door", "jamb_left": [2, 0, 12.55], "jamb_right": [2, 0, 13.45], "top_y": 2.0, "handle": [2, 1.0, 13.35], "side_from_handle": null, "door_open": false},
+    {"id": "e_303_door", "from": "z_storage_303", "to": "z_corr_n", "type": "door", "jamb_left": [2, 0, 19.55], "jamb_right": [2, 0, 20.45], "top_y": 2.0, "handle": [2, 1.0, 20.35], "side_from_handle": null, "door_open": false},
+    {"id": "e_corr_sm", "from": "z_corr_s", "to": "z_corr_m", "type": "opening", "jamb_left": [0, 0, 8], "jamb_right": [2, 0, 8], "top_y": null, "handle": null},
+    {"id": "e_corr_mn", "from": "z_corr_m", "to": "z_corr_n", "type": "opening", "jamb_left": [0, 0, 16], "jamb_right": [2, 0, 16], "top_y": null, "handle": null},
+    {"id": "e_lobby", "from": "z_elev_lobby", "to": "z_corr_m", "type": "opening", "jamb_left": [0, 0, 10.5], "jamb_right": [0, 0, 13.5], "top_y": null, "handle": null},
+    {"id": "e_stair_b", "from": "z_corr_s", "to": "z_exit_stair_b", "type": "door", "jamb_left": [0.4, 0, 0], "jamb_right": [1.6, 0, 0], "top_y": 2.0, "handle": [1.45, 1.0, 0], "side_from_handle": null, "door_open": false},
+    {"id": "e_stair_a", "from": "z_corr_n", "to": "z_exit_stair_a", "type": "door", "jamb_left": [0.4, 0, 24], "jamb_right": [1.6, 0, 24], "top_y": 2.0, "handle": [1.45, 1.0, 24], "side_from_handle": null, "door_open": false}
+  ],
+  "objects": [
+    {"id": "o_ext_corr_s", "kind": "extinguisher", "pos": [0.18, 0.5, 6], "movable": true, "zone": "z_corr_s"},
+    {"id": "o_alarm_corr_m", "kind": "alarm", "pos": [1.95, 1.2, 9], "movable": false, "zone": "z_corr_m"},
+    {"id": "o_ext_corr_n", "kind": "extinguisher", "pos": [0.18, 0.5, 17], "movable": true, "zone": "z_corr_n"},
+    {"id": "o_elev_button", "kind": "elevator_button", "pos": [-3.95, 1.1, 12], "movable": false, "zone": "z_elev_lobby"},
+    {"id": "o_document", "kind": "document", "pos": [6, 0.9, 3], "movable": true, "zone": "z_room_301"},
+    {"id": "o_towel_302", "kind": "towel", "pos": [4, 0.8, 11], "movable": true, "zone": "z_lab_302"},
+    {"id": "o_faucet_302", "kind": "faucet", "pos": [9.7, 1.0, 11], "movable": false, "zone": "z_lab_302"},
+    {"id": "o_bag_302", "kind": "bag", "pos": [5, 0.8, 15], "movable": true, "zone": "z_lab_302"},
+    {"id": "o_phone_302", "kind": "phone", "pos": [5.5, 0.8, 15], "movable": true, "zone": "z_lab_302"}
+  ],
+  "npcs": [
+    {"id": "npc_minji", "zone": "z_lab_302", "pos": [8, 0, 15]},
+    {"id": "npc_junho", "zone": "z_elev_lobby", "pos": [-2, 0, 12]}
+  ],
+  "fire": {"origin_zone": "z_storage_303", "pos": null},
+  "checks": [
+    {"target": "e_301_door", "point": "jamb_left", "measured_at": "2026-11-28T18:05:00+09:00", "error_cm": 3.0, "method": "screen_tap"}
+  ]
+}

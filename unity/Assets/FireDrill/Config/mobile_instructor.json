@@ -1,0 +1,9 @@
+{
+    "defaultBuildingId": "home_1f",
+    "defaultCeilingH": 2.4,
+    "ceilingStep": 0.05,
+    "zoneProbeOffset": 0.3,
+    "handHeightMin": 0.9,
+    "handHeightMax": 1.9,
+    "checkTolerance": 0.3
+}
