@@ -254,14 +254,14 @@ namespace FireDrill.Platform.Mobile
         public bool TryAlign(Vector3 worldA, Vector3 worldB)
         {
             _step = 0;
-            var check = TwoPointAlignment.Validate(worldA, worldB, _cfg.Alignment.MinBaselineM, _cfg.Alignment.HeightToleranceM);
-            if (check != TwoPointAlignment.Check.Ok || !_space.Tracking)
+            var check = RootAlignment.Validate(worldA, worldB, _cfg.Alignment.MinBaselineM, _cfg.Alignment.HeightToleranceM);
+            if (check != RootAlignment.Check.Ok || !_space.Tracking)
             {
-                _feedback = check != TwoPointAlignment.Check.Ok ? $"A/B rejected ({check}). Tap A again." : "Not tracking.";
+                _feedback = check != RootAlignment.Check.Ok ? $"A/B rejected ({check}). Tap A again." : "Not tracking.";
                 return false;
             }
             _map.TryGetAnchors(out var a, out var b);
-            var root = TwoPointAlignment.Solve(worldA, worldB, a, b);
+            var root = RootAlignment.Solve(worldA, worldB, a, b);
             _building.transform.SetPositionAndRotation(root.position, root.rotation);
             _alignment++;
             _doors.Reset();

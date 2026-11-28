@@ -5,7 +5,7 @@ namespace FireDrill.Platform.Mobile
 {
     /// <summary>Two-point floor alignment (모바일 명세 4.4): the real floor corners A and B (world, tracked) and the
     /// same corners in building coordinates give the BuildingRoot pose. Yaw only, scale 1, floor at A's height.</summary>
-    public static class TwoPointAlignment
+    public static class RootAlignment
     {
         public enum Check { Ok, BaselineTooShort, HeightMismatch, AnchorsCoincide }
 

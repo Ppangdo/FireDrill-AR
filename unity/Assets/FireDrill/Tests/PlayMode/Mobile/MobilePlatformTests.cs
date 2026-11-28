@@ -36,7 +36,7 @@ namespace FireDrill.Tests.Mobile
             var b = new Vec2(4, 13);
             var worldA = new Vector3(1.5f, -1.2f, 0.5f);
             var worldB = worldA + Quaternion.Euler(0, 33, 0) * Vector3.forward * 2.7f + Vector3.up * 0.03f;
-            var root = TwoPointAlignment.Solve(worldA, worldB, a, b);
+            var root = RootAlignment.Solve(worldA, worldB, a, b);
             var m = Matrix4x4.TRS(root.position, root.rotation, Vector3.one);
             Assert.Less(Vector3.Distance(m.MultiplyPoint3x4(new Vector3(6, 0, 13)), worldA), 1e-4f);
             var towardB = Vector3.ProjectOnPlane(worldB - worldA, Vector3.up).normalized;
@@ -49,12 +49,12 @@ namespace FireDrill.Tests.Mobile
         [Test]
         public void TwoPointAlignment_RejectsShortBaselineAndHeightMismatch()
         {
-            Assert.AreEqual(TwoPointAlignment.Check.BaselineTooShort,
-                TwoPointAlignment.Validate(Vector3.zero, new Vector3(0.5f, 0, 0), 1f, 0.15f));
-            Assert.AreEqual(TwoPointAlignment.Check.HeightMismatch,
-                TwoPointAlignment.Validate(Vector3.zero, new Vector3(2f, 0.3f, 0), 1f, 0.15f));
-            Assert.AreEqual(TwoPointAlignment.Check.Ok,
-                TwoPointAlignment.Validate(Vector3.zero, new Vector3(2f, 0.1f, 0), 1f, 0.15f));
+            Assert.AreEqual(RootAlignment.Check.BaselineTooShort,
+                RootAlignment.Validate(Vector3.zero, new Vector3(0.5f, 0, 0), 1f, 0.15f));
+            Assert.AreEqual(RootAlignment.Check.HeightMismatch,
+                RootAlignment.Validate(Vector3.zero, new Vector3(2f, 0.3f, 0), 1f, 0.15f));
+            Assert.AreEqual(RootAlignment.Check.Ok,
+                RootAlignment.Validate(Vector3.zero, new Vector3(2f, 0.1f, 0), 1f, 0.15f));
         }
 
         [Test]
