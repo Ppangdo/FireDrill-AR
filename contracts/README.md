@@ -131,7 +131,15 @@ Unity -batchmode -projectPath unity -runTests -testPlatform PlayMode -testResult
 
 ## 명세서 반영 대기
 
-(없음)
+1. **층 지도 계약 추가 (2026-11-28, `docs/mobile/SPEC_MOBILE.md` 4.3·10장 대상)**: `schemas/floor_map.schema.json`, 예시 `examples/floor_map.demo_3f.json`(데모 건물을 층 지도로 옮긴 것, 변환하면 `Config/zone_graph.json`과 같다), 참조 변환기 `tools/ref_floor_map.py`, C# `Core/FloorMap/`(DTO·변환기·두 점 정렬). 명세서 4.3 표와 다르거나 새로 정한 점:
+   - `anchors`는 `{baseline_m, A: {pos, photo, note}, B: {...}}`. A.pos는 `[0,0,0]`, B.pos는 `[0,0,baseline_m]`(허용 1mm)이어야 한다.
+   - 간선의 `top_y`·`handle`·`door_open`은 문(`door`)에서 필수, 통로(`opening`)는 `top_y`·`handle`이 null. `side_from_handle`은 그대로 선택.
+   - `objects[].zone`으로 구역을 가리킨다(구역 그래프에서는 구역 안 `objects`로 옮긴다). `movable`은 변환 때 버린다.
+   - `npcs[]`는 `{id, zone, pos}`, `fire`는 `{origin_zone, pos}`. 시나리오를 함께 검사하면 시나리오의 NPC id가 모두 지도에 있어야 하고, `fire.origin_zone`이 시나리오와 같아야 한다.
+   - `checks[]`는 `{target, point, measured_at, error_cm, method}`. `point`는 `jamb_left/jamb_right/top_left/top_right/handle/pos`.
+   - 변환: `width`는 문틀 두 점의 **수평** 거리, `center`는 중점 \[x,z\], `wall_axis`는 두 점 방향에 가까운 축(같으면 x). 좌표는 0.1mm로 반올림.
+   - 구역 다각형은 반시계(넓이 양수)여야 한다. 교관 편집기는 찍은 순서와 상관없이 반시계로 저장한다.
+   - 교체 저장 조건에 **A·B에서 `minAnchorToDoor` 이상 떨어진 문이 하나 이상**을 넣었다(4.4 4단계 독립 문틀 확인용).
 
 ## 명세서 반영 완료 (2026-11-12)
 
