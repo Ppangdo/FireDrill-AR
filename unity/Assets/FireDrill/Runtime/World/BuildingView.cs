@@ -17,6 +17,9 @@ namespace FireDrill.Runtime
                 Quaternion.Inverse(transform.rotation) * worldPose.rotation);
         }
 
+        /// <summary>How the structure was drawn (PC visible / phone depth occluder).</summary>
+        public ScenePresentation Presentation { get; internal set; }
+
         public readonly Dictionary<string, ZoneView> Zones = new Dictionary<string, ZoneView>();
         public readonly Dictionary<string, DoorView> Doors = new Dictionary<string, DoorView>();
         public readonly Dictionary<string, ObjectView> Objects = new Dictionary<string, ObjectView>();

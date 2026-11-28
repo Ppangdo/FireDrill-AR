@@ -12,13 +12,16 @@ namespace FireDrill.Runtime
     public static class SceneBuilder
     {
         private const float Eps = 1e-3f;
+        public const string OccluderShader = "FireDrillWorld/DepthOccluder";
 
-        public static BuildingView Build(ZoneGraph graph, RuntimeConfig.SceneSettings cfg, Transform parent = null, Font signFont = null)
+        public static BuildingView Build(ZoneGraph graph, RuntimeConfig.SceneSettings cfg, Transform parent = null, Font signFont = null,
+                                         ScenePresentation presentation = ScenePresentation.Visible)
         {
             var root = new GameObject("Building_" + graph.Data.BuildingId);
             if (parent != null) root.transform.SetParent(parent, false);
             var view = root.AddComponent<BuildingView>();
-            var mats = new MaterialCache(cfg);
+            view.Presentation = presentation;
+            var mats = new MaterialCache(cfg, presentation);
 
             foreach (var zone in graph.Zones) BuildZone(view, zone, cfg, mats, signFont);
             BuildWalls(view, graph, cfg, mats);
@@ -41,10 +44,10 @@ namespace FireDrill.Runtime
             var tris = Triangulate(pts);
 
             var floor = MeshObject("Floor", go.transform, FloorMesh(pts, tris, 0f, up: true),
-                                   mats.Get(cfg.Colors[ColorKey(zone.Type)]));
+                                   mats.Structure(cfg.Colors[ColorKey(zone.Type)]));
             floor.AddComponent<MeshCollider>();
             var ceiling = MeshObject("Ceiling", go.transform, FloorMesh(pts, tris, zone.CeilingH, up: false),
-                                     mats.Get(cfg.Colors["ceiling"]));
+                                     mats.Structure(cfg.Colors["ceiling"]));
             ceiling.AddComponent<MeshCollider>();
 
             var centroid = new Vector3(pts.Average(p => p.x), zone.CeilingH - 0.1f, pts.Average(p => p.y));
@@ -136,7 +139,7 @@ namespace FireDrill.Runtime
             var parent = new GameObject("Walls").transform;
             parent.SetParent(view.transform, false);
             var placed = new List<Seg>();
-            var wallMat = mats.Get(cfg.Colors["wall"]);
+            var wallMat = mats.Structure(cfg.Colors["wall"]);
 
             foreach (var zone in graph.Zones)
             {
@@ -219,7 +222,9 @@ namespace FireDrill.Runtime
             wall.transform.localPosition = new Vector3(mid.x, (y0 + y1) / 2f, mid.y);
             wall.transform.localRotation = Quaternion.FromToRotation(Vector3.right, new Vector3(d.x, 0, d.y));
             wall.transform.localScale = new Vector3(b - a, y1 - y0, thickness);
-            wall.GetComponent<Renderer>().sharedMaterial = mat;
+            var renderer = wall.GetComponent<Renderer>();
+            renderer.sharedMaterial = mat;
+            OccluderShadows(renderer);
             return wall;
         }
 
@@ -262,6 +267,13 @@ namespace FireDrill.Runtime
             knob.transform.localScale = new Vector3(cfg.HandleSizeM[1], cfg.HandleSizeM[2], cfg.HandleSizeM[0]);
             knob.GetComponent<Renderer>().sharedMaterial = mats.Get(cfg.Colors["handle"]);
             UnityEngine.Object.Destroy(knob.GetComponent<Collider>());
+
+            if (mats.Occluding)
+            {
+                // The real door is there: the leaf stays a collider (raycasts, NPCs) but draws nothing.
+                leaf.GetComponent<Renderer>().enabled = false;
+                knob.GetComponent<Renderer>().enabled = false;
+            }
 
             var door = pivot.AddComponent<DoorView>();
             door.Init(edge.Id, closed, open, cfg.DoorSwingS, leaf.GetComponent<Collider>());
@@ -355,6 +367,14 @@ namespace FireDrill.Runtime
             text.GetComponent<MeshRenderer>().sharedMaterial = material;
         }
 
+        /// <summary>Depth-only structure neither casts nor receives shadows (the real wall is in the camera image).</summary>
+        private static void OccluderShadows(Renderer renderer)
+        {
+            if (!MaterialCache.IsOccluder(renderer.sharedMaterial)) return;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
         // ---- meshes ----------------------------------------------------------
 
         private static GameObject MeshObject(string name, Transform parent, Mesh mesh, Material mat)
@@ -362,7 +382,9 @@ namespace FireDrill.Runtime
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = mat;
+            OccluderShadows(renderer);
             return go;
         }
 
@@ -431,15 +453,28 @@ namespace FireDrill.Runtime
 
         private sealed class MaterialCache
         {
+            private const string OccluderName = "depth_occluder";
             private readonly Dictionary<string, Material> _mats = new Dictionary<string, Material>();
             private readonly Shader _lit, _unlit;
+            private readonly Material _occluder;
 
-            public MaterialCache(RuntimeConfig.SceneSettings cfg)
+            public MaterialCache(RuntimeConfig.SceneSettings cfg, ScenePresentation presentation)
             {
                 _lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard")
                        ?? Shader.Find("Hidden/InternalErrorShader");
                 _unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? _lit;
+                if (presentation != ScenePresentation.DepthOccluder) return;
+                var shader = Resources.Load<Shader>(OccluderShader);
+                if (shader == null) throw new InvalidOperationException("missing shader Resources/" + OccluderShader);
+                _occluder = new Material(shader) { name = OccluderName };
             }
+
+            public bool Occluding => _occluder != null;
+
+            public static bool IsOccluder(Material m) => m != null && m.name == OccluderName;
+
+            /// <summary>Floors, ceilings and walls: the configured colour on PC, depth only on mobile.</summary>
+            public Material Structure(string hex) => _occluder != null ? _occluder : Get(hex);
 
             public Material Get(string hex, bool unlit = false)
             {
@@ -451,5 +486,15 @@ namespace FireDrill.Runtime
                 return _mats[key] = m;
             }
         }
+    }
+
+    /// <summary>How SceneBuilder draws the building structure (모바일 명세 6장).</summary>
+    public enum ScenePresentation
+    {
+        /// <summary>PC: coloured, lit floors, ceilings, walls and door leaves.</summary>
+        Visible,
+        /// <summary>Phone AR: floors, ceilings and walls write depth only, so the camera image shows through and
+        /// hides virtual fire, smoke and NPCs behind real walls. Door leaves draw nothing; doorways stay open.</summary>
+        DepthOccluder,
     }
 }

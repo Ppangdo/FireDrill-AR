@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "presentation": "depth_occluder",
+  "participant_code": "M01",
+  "rig": {
+    "mount_offset_m": 0.0,
+    "standing_average_s": 3.0,
+    "default_standing_m": 1.65
+  },
+  "alignment": {
+    "anchor_a": [6, 13],
+    "anchor_b": [4, 13],
+    "min_baseline_m": 1.0,
+    "height_tolerance_m": 0.15
+  },
+  "door_crossing": {
+    "width_margin_m": 0.15,
+    "rearm_distance_m": 1.0,
+    "max_step_m": 0.5,
+    "max_speed_mps": 3.0
+  }
+}
