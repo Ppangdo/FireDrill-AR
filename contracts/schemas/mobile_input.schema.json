@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mobile_input.schema.json",
+  "title": "Phone wearable input: handle check, gaze dwell, volume-key abort (SPEC_MOBILE 5.3, 6, 9.2)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "handle_check_radius_m",
+    "handle_hold_s",
+    "gaze_dwell_s",
+    "abort_hold_s",
+    "abort_by",
+    "capture_volume_keys",
+    "observation_max_gap_s",
+    "hand_max_age_s",
+    "hand_ui_distance_m",
+    "choice_ui"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "pos": { "type": "number", "exclusiveMinimum": 0 }
+  },
+  "properties": {
+    "schema_version": { "const": 1 },
+    "handle_check_radius_m": { "$ref": "#/$defs/pos", "description": "Back of the hand within this distance of the registered handle (decided 11/24: 0.15)." },
+    "handle_hold_s": { "$ref": "#/$defs/pos", "description": "Handle check hold, measured on observation timestamps (0.5)." },
+    "gaze_dwell_s": { "$ref": "#/$defs/pos", "description": "Dialogue choice selected after the screen centre stays on it this long (1.5)." },
+    "abort_hold_s": { "$ref": "#/$defs/pos", "description": "Either volume key held this long aborts the run." },
+    "abort_by": { "type": "string", "minLength": 1, "description": "ABORT event data.by for the volume-key stop." },
+    "capture_volume_keys": { "type": "boolean", "description": "Consume volume key events so the system volume does not change." },
+    "observation_max_gap_s": { "$ref": "#/$defs/pos", "description": "A gap between observations longer than this cancels a running hold." },
+    "hand_max_age_s": { "$ref": "#/$defs/pos", "description": "Hand pointer results older than this (relative to the newest gaze observation) are ignored." },
+    "hand_ui_distance_m": { "$ref": "#/$defs/pos", "description": "Virtual UI plane distance in front of the camera for the hand pointing ray." },
+    "choice_ui": {
+      "type": "object",
+      "required": ["gaze_dot_px", "fill_height_px", "fill_color"],
+      "additionalProperties": false,
+      "properties": {
+        "gaze_dot_px": { "$ref": "#/$defs/pos" },
+        "fill_height_px": { "$ref": "#/$defs/pos" },
+        "fill_color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+      }
+    }
+  }
+}

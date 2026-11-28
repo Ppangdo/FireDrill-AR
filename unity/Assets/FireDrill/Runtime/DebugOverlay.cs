@@ -13,6 +13,10 @@ namespace FireDrill.Runtime
         private string _code = "P00";
         private GUIStyle _box, _subtitle, _small;
 
+        /// <summary>Phone wearable display active (SPEC_MOBILE 5.1): the IMGUI overlay would draw across both lenses
+        /// unwarped, so it is hidden; it is for instructor (handheld) mode only. Config errors still show.</summary>
+        public static bool HiddenWhileWearing;
+
         public void Init(Bootstrap boot) => _boot = boot;
 
         private void OnGUI()
@@ -27,6 +31,7 @@ namespace FireDrill.Runtime
                 GUI.Box(new Rect(20, 20, Screen.width - 40, 160), "CONFIG ERROR — cannot start\n\n" + _boot.ConfigError, _box);
                 return;
             }
+            if (HiddenWhileWearing) return;
             var flow = _boot.Flow;
             if (flow == null) return;
             if (_boot.ReportScreen != null && _boot.ReportScreen.Visible) return; // the report screen has its own buttons

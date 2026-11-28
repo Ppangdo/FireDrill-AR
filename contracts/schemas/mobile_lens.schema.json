@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mobile_lens.schema.json",
+  "title": "Phone wearable display: left/right lens composite, distortion and mount offset (SPEC_MOBILE 5.1, 6.2)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "screen_dpi",
+    "render_width_px",
+    "image_width_mm",
+    "scale",
+    "lens_separation_mm",
+    "horizontal_offset_mm",
+    "vertical_offset_mm",
+    "distortion_radius_mm",
+    "k1",
+    "k2",
+    "ui_premultiplied",
+    "mount_offset_m",
+    "display_layer",
+    "calibration"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "pos": { "type": "number", "exclusiveMinimum": 0 }
+  },
+  "properties": {
+    "schema_version": { "const": 1 },
+    "screen_dpi": { "type": "number", "minimum": 0, "description": "Physical pixels per inch of the rendered screen. 0 = Screen.dpi." },
+    "render_width_px": { "type": "integer", "minimum": 256, "description": "Width of the scene and UI render textures; height follows the screen aspect." },
+    "image_width_mm": { "$ref": "#/$defs/pos", "description": "Width of each eye image on the screen at scale 1." },
+    "scale": { "$ref": "#/$defs/pos", "description": "Display magnification, tuned so a real door and its image look the same size (1:1)." },
+    "lens_separation_mm": { "$ref": "#/$defs/pos", "description": "Distance between the left and right lens centres on the screen." },
+    "horizontal_offset_mm": { "type": "number", "description": "Lens pair centre right of the screen centre (phone not centred in the case)." },
+    "vertical_offset_mm": { "type": "number", "description": "Lens centre above the screen centre." },
+    "distortion_radius_mm": { "$ref": "#/$defs/pos", "description": "Radius that k1 and k2 are normalised to (r = 1)." },
+    "k1": { "type": "number", "description": "Radial pre-distortion r^2 coefficient (barrel, cancels lens pincushion)." },
+    "k2": { "type": "number", "description": "Radial pre-distortion r^4 coefficient." },
+    "ui_premultiplied": { "type": "boolean", "description": "UI render texture holds premultiplied alpha." },
+    "mount_offset_m": { "type": "number", "description": "Camera height minus head height for this case (posture, SPEC_MOBILE 6.2)." },
+    "display_layer": { "type": "integer", "minimum": 0, "maximum": 31, "description": "Layer used only by the lens display camera; the scene camera excludes it." },
+    "calibration": {
+      "type": "object",
+      "required": ["on_start", "long_press_s", "grid_lines", "grid_alpha", "steps"],
+      "additionalProperties": false,
+      "properties": {
+        "on_start": { "type": "boolean" },
+        "long_press_s": { "$ref": "#/$defs/pos", "description": "Volume key held this long = next parameter (up) / save (down)." },
+        "grid_lines": { "type": "integer", "minimum": 2 },
+        "grid_alpha": { "type": "number", "minimum": 0, "maximum": 1 },
+        "steps": {
+          "type": "object",
+          "required": ["scale", "lens_separation_mm", "horizontal_offset_mm", "vertical_offset_mm", "k1", "k2"],
+          "additionalProperties": false,
+          "properties": {
+            "scale": { "$ref": "#/$defs/pos" },
+            "lens_separation_mm": { "$ref": "#/$defs/pos" },
+            "horizontal_offset_mm": { "$ref": "#/$defs/pos" },
+            "vertical_offset_mm": { "$ref": "#/$defs/pos" },
+            "k1": { "$ref": "#/$defs/pos" },
+            "k2": { "$ref": "#/$defs/pos" }
+          }
+        }
+      }
+    }
+  }
+}
