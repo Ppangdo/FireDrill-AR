@@ -468,11 +468,36 @@ namespace FireDrill.Platform.Mobile
             else if (!_space.Ready)
             {
                 string prompt = !SessionTracking ? "Tracking... move the phone slowly"
-                              : _step == 0 ? "Align: tap floor corner A" : "Align: tap floor corner B";
-                GUI.Box(new Rect(10, 10, w - 20, 54), prompt + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
+                              : _step == 0 ? "Align: tap floor corner A" : "Align: tap floor corner B" + BaselineHint();
+                GUI.Box(new Rect(10, 10, w - 20, 80), prompt + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
             }
             if (_cfg.Handheld.TouchControls) DrawHandheldButtons();
             GUI.matrix = matrix;
+            if (!_space.Ready && !_awaitConfirm && SessionTracking)
+            {
+                GUI.Label(new Rect(Screen.width / 2f - 10, Screen.height / 2f - 14, 20, 28), "+"); // crosshair for the hint
+                if (_step == 1)
+                {
+                    var s = _camera.WorldToScreenPoint(_worldA);
+                    if (s.z > 0) GUI.Box(new Rect(s.x - 14, Screen.height - s.y - 14, 28, 28), "A");
+                }
+            }
+        }
+
+        /// <summary>While choosing B: live A-to-screen-centre distance on the A floor plane vs the registered A–B,
+        /// so the trainee can see why a B tap would be rejected (A-B must match within height_tolerance_m).</summary>
+        private string BaselineHint()
+        {
+            if (_camera == null) return "";
+            _map.TryGetAnchors(out var a, out var b);
+            float need = Vec2.Distance(a, b);
+            var ray = _camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+            var ground = new Plane(Vector3.up, _worldA);
+            if (!ground.Raycast(ray, out float range)) return $"  (need A-B {need:F2} m)";
+            var p = ray.GetPoint(range);
+            float now = new Vector2(p.x - _worldA.x, p.z - _worldA.z).magnitude;
+            bool ok = Mathf.Abs(now - need) <= _cfg.Alignment.HeightToleranceM;
+            return $"  | screen centre is {now:F2} m from A, need {need:F2} ± {_cfg.Alignment.HeightToleranceM:F2} m{(ok ? "  OK" : "")}";
         }
 
         private void DrawHandheldButtons()

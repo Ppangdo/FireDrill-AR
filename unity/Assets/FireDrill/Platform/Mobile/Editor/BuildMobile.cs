@@ -46,6 +46,7 @@ namespace FireDrill.Platform.Mobile.Editor
             var backend = PlayerSettings.GetScriptingBackend(platform);
             var arch = PlayerSettings.Android.targetArchitectures;
             var minSdk = PlayerSettings.Android.minSdkVersion;
+            var stripEngine = PlayerSettings.stripEngineCode;
             var orientation = PlayerSettings.defaultInterfaceOrientation;
             var apis = PlayerSettings.GetGraphicsAPIs(target);
             var autoApis = PlayerSettings.GetUseDefaultGraphicsAPIs(target);
@@ -78,6 +79,9 @@ namespace FireDrill.Platform.Mobile.Editor
                 PlayerSettings.SetScriptingBackend(platform, ScriptingImplementation.IL2CPP);
                 PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
                 PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
+                // The scene is built at run time (SceneBuilder, NpcAgent primitives), so engine stripping cannot see
+                // which native classes are used and removed CapsuleCollider (11/29 S26 crash in Bootstrap.Awake).
+                PlayerSettings.stripEngineCode = false;
                 PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
                 PlayerSettings.SetUseDefaultGraphicsAPIs(target, false);
                 PlayerSettings.SetGraphicsAPIs(target, new[] { GraphicsDeviceType.OpenGLES3 });
@@ -108,6 +112,7 @@ namespace FireDrill.Platform.Mobile.Editor
                 PlayerSettings.SetScriptingBackend(platform, backend);
                 PlayerSettings.Android.targetArchitectures = arch;
                 PlayerSettings.Android.minSdkVersion = minSdk;
+                PlayerSettings.stripEngineCode = stripEngine;
                 PlayerSettings.SetGraphicsAPIs(target, apis);
                 PlayerSettings.SetUseDefaultGraphicsAPIs(target, autoApis);
                 PlayerSettings.defaultInterfaceOrientation = orientation;
