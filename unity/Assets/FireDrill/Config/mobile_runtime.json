@@ -11,12 +11,22 @@
     "anchor_a": [6, 13],
     "anchor_b": [4, 13],
     "min_baseline_m": 1.0,
-    "height_tolerance_m": 0.15
+    "height_tolerance_m": 0.15,
+    "require_door_confirm": true
   },
   "door_crossing": {
     "width_margin_m": 0.15,
     "rearm_distance_m": 1.0,
     "max_step_m": 0.5,
     "max_speed_mps": 3.0
+  },
+  "camera": {
+    "near_clip_m": 0.05,
+    "far_clip_m": 40.0
+  },
+  "handheld": {
+    "touch_controls": true,
+    "gui_reference_height": 540,
+    "outline_width_m": 0.03
   }
 }

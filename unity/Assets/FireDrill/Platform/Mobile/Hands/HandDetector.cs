@@ -38,6 +38,9 @@ namespace FireDrill.Platform.Mobile
             finally { AndroidJNI.DeleteLocalRef(args[0].l); }
         }
         public long Poll() => AndroidJNI.CallLongMethod(bridge.GetRawObject(),poll,Array.Empty<jvalue>());
+        /// <summary>No result arrived in time: forget the outstanding frame so the pipeline continues.</summary>
+        public void Abandon() => bridge.Call("abandon");
+        // close() detaches the result buffer on the Java side before it is freed here.
         public void Dispose() { bridge.Call("close"); bridge.Dispose(); output.Dispose(); }
     }
 }

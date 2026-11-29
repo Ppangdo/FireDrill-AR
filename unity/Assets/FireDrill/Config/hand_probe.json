@@ -1,6 +1,6 @@
 {
   "handle_check_radius_m": 0.15, "handle_hold_s": 0.5,
   "inputWidth": 320, "targetHz": 15, "maxAgeMs": 250, "syncMs": 5,
-  "minConfidence": 128, "maxSpreadM": 0.035, "pinchM": 0.025,
+  "minConfidence": 128, "maxSpreadM": 0.035, "pinchM": 0.025, "abandonMs": 1000,
   "labelsCm": [5, 8, 15, 30]
 }

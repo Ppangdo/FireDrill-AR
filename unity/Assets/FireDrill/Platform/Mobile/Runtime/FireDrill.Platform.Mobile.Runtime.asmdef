@@ -4,6 +4,7 @@
     "references": [
         "FireDrill.Core",
         "FireDrill.Runtime",
+        "FireDrill.Platform.Mobile.Input",
         "Unity.InputSystem",
         "Unity.XR.ARFoundation",
         "Unity.XR.ARSubsystems",

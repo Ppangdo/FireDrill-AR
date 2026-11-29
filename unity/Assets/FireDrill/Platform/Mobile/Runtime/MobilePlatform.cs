@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using FireDrill.Core;
+using FireDrill.Platform.Mobile.Input;
 using FireDrill.Runtime;
 using Unity.XR.CoreUtils;
 using UnityEngine;
@@ -13,10 +14,11 @@ namespace FireDrill.Platform.Mobile
 {
     /// <summary>Phone AR platform (app_config.platform = "mobile", 모바일 명세 4~6장). ARCore session and camera →
     /// <see cref="TrackedBuildingSpace"/>; head = tracked camera − mount offset; walking through a registered door
-    /// width → ToggleDoor. Hands, the head-case display, the volume key and the instructor editor are separate
-    /// modules: they raise intents through <see cref="Raise"/> and choices through <see cref="Choose"/>.</summary>
+    /// width → ToggleDoor. Handheld demo (PLAN 1-1): touching a virtual object grabs or uses it, on-screen buttons
+    /// toggle the towel, drop and abort, holding the screen sprays a held extinguisher, a long volume-key press aborts.
+    /// The hand module (Assembly-CSharp) raises handle checks through <see cref="Raise"/>.</summary>
     public sealed class MobilePlatform : MonoBehaviour, IPlatform, IPlayerRig, IInteractionSource,
-                                         IPlatformCalibration, IDoorStateConsumer
+                                         IPlatformCalibration, IDoorStateConsumer, IContinuousSprayInput
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Register() => PlatformRegistry.Register("mobile", Create);
@@ -32,6 +34,8 @@ namespace FireDrill.Platform.Mobile
         }
 
         private MobileRuntimeConfig _cfg;
+        private MobileInputConfig _input;
+        private RuntimeConfig _rt;
         private BuildingView _building;
         private IFloorMapSource _map;
         private TrackedBuildingSpace _space;
@@ -40,14 +44,23 @@ namespace FireDrill.Platform.Mobile
         private Camera _camera;
         private ARRaycastManager _rays;
         private readonly List<ARRaycastHit> _hits = new List<ARRaycastHit>();
+        private GameObject _outlines;
 
         private long? _frameNs;           // capture time of the newest camera frame
         private bool _appPaused;
         private Vec3 _head, _forward = new Vec3(0, 0, 1);
         private int _alignment;           // alignment generation: every confirmed A/B pair increments it
         private int _step;                // 0: waiting for A, 1: waiting for B
+        private bool _awaitConfirm;       // A/B accepted, the instructor still has to confirm a door outline
         private Vector3 _worldA;
         private string _feedback = "";
+
+        // handheld touch state
+        private string _touchTarget;
+        private float _touchHeld;
+        private bool _touchFired, _touchOnButton;
+        private float _abortHeld;
+        private bool _abortFired;
 
         // ---- IPlatform -----------------------------------------------------
 
@@ -78,18 +91,19 @@ namespace FireDrill.Platform.Mobile
 
         public Vec3 TeleportTarget { get; private set; }
 
-        // ---- IInteractionSource --------------------------------------------
+        // ---- IInteractionSource / IContinuousSprayInput ---------------------
 
         public event Action<Intent> IntentRaised;
         public string FocusedTargetId { get; set; }
+        public bool SprayHeld { get; private set; }
 
-        /// <summary>Intents from the hand, gaze or volume-key modules. Dropped while input is disabled (paused).</summary>
+        /// <summary>Intents from the hand, touch or volume-key modules. Dropped while input is disabled (paused).</summary>
         public void Raise(Intent intent)
         {
             if (intent.Kind == IntentKind.Abort || InputEnabled) IntentRaised?.Invoke(intent);
         }
 
-        /// <summary>A dialogue choice made by gaze or hand (0-based).</summary>
+        /// <summary>A dialogue choice made by gaze, hand or touch (0-based).</summary>
         public void Choose(int index) => ChoiceKey?.Invoke(index);
 
         // ---- IPlatformCalibration / IDoorStateConsumer ----------------------
@@ -102,13 +116,22 @@ namespace FireDrill.Platform.Mobile
         public int Alignment => _alignment;
         public string Feedback => _feedback;
         public int AlignmentStep => _step;
+        public bool AwaitingDoorConfirm => _awaitConfirm;
         public TrackedBuildingSpace TrackedSpace => _space;
+        public BuildingView Building => _building;
+        public ZoneGraph Graph => _map.Graph;
+        public RuntimeConfig Runtime => _rt;
+        public MobileInputConfig InputConfig => _input;
+        public string ConfigDirectory { get; private set; }
 
         private void Init(PlatformContext ctx)
         {
             _cfg = ctx.Mobile;
+            _rt = ctx.Config.Runtime;
             _building = ctx.Building;
             _map = ctx.Map;
+            ConfigDirectory = ctx.Config.Directory;
+            _input = MobileConfigFiles.LoadInput(ctx.Config.Directory);
             _space = new TrackedBuildingSpace(_building);
             _doors = new DoorCrossingDetector(_map.Graph, _cfg.DoorCrossing);
             _standing = new StandingHeightMeter(_cfg.Rig.StandingAverageS, _cfg.Rig.DefaultStandingM);
@@ -116,6 +139,8 @@ namespace FireDrill.Platform.Mobile
                 throw new InvalidOperationException("the floor map has no A/B anchors");
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             BuildArRig(ctx.Parent);
+            BuildDoorOutlines();
+            BuildVolumeAbort();
         }
 
         /// <summary>AR Session and XR Origin made at run time (no hand-made scenes, 명세서 16.2). The camera stays
@@ -138,8 +163,8 @@ namespace FireDrill.Platform.Mobile
             _camera = camGo.AddComponent<Camera>();
             _camera.clearFlags = CameraClearFlags.SolidColor;
             _camera.backgroundColor = Color.black;
-            _camera.nearClipPlane = 0.05f;
-            _camera.farClipPlane = 40f;
+            _camera.nearClipPlane = _cfg.Camera.NearClipM;
+            _camera.farClipPlane = _cfg.Camera.FarClipM;
             camGo.AddComponent<AudioListener>();
             var cameraManager = camGo.AddComponent<ARCameraManager>();
             // Depth occluders are drawn as opaques: the camera image must be drawn before them.
@@ -162,6 +187,41 @@ namespace FireDrill.Platform.Mobile
             camGo.SetActive(true);
         }
 
+        /// <summary>Green outlines of every registered door, under BuildingRoot so they follow the alignment. Shown
+        /// only while the instructor checks an independent door after A/B (모바일 명세 4.4 step 4).</summary>
+        private void BuildDoorOutlines()
+        {
+            _outlines = new GameObject("DoorOutlines");
+            _outlines.transform.SetParent(_building.transform, false);
+            var shader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Sprites/Default");
+            var mat = new Material(shader) { color = Color.green };
+            float top = _rt.Scene.DoorTopM, w = _cfg.Handheld.OutlineWidthM;
+            foreach (var e in _map.Graph.Edges)
+            {
+                if (e.Type != EdgeType.Door) continue;
+                var half = e.WallAxis == WallAxis.X ? new Vector3(e.Width / 2f, 0, 0) : new Vector3(0, 0, e.Width / 2f);
+                var c = new Vector3(e.Center.X, 0, e.Center.Z);
+                var line = new GameObject("Outline_" + e.Id).AddComponent<LineRenderer>();
+                line.transform.SetParent(_outlines.transform, false);
+                line.useWorldSpace = false;
+                line.loop = true;
+                line.sharedMaterial = mat;
+                line.startWidth = line.endWidth = w;
+                line.positionCount = 4;
+                line.SetPositions(new[] { c - half, c + half, c + half + Vector3.up * top, c - half + Vector3.up * top });
+            }
+            _outlines.SetActive(false);
+        }
+
+        /// <summary>Either volume key held for abort_hold_s aborts (모바일 명세 5.3), in every state.</summary>
+        private void BuildVolumeAbort()
+        {
+            var hub = VolumeKeyHub.Get(_input.CaptureVolumeKeys);
+            var abort = gameObject.AddComponent<VolumeAbort>();
+            abort.Init(hub, _input);
+            abort.LongPressed += () => Raise(new Intent(IntentKind.Abort));
+        }
+
         private void OnFrame(ARCameraFrameEventArgs args)
         {
             if (args.timestampNs.HasValue) _frameNs = args.timestampNs.Value;
@@ -182,9 +242,11 @@ namespace FireDrill.Platform.Mobile
 
         private void Update()
         {
+            SprayHeld = false;
+            if (_cfg.Handheld.TouchControls) UpdateAbortButton();
             if (!SessionTracking)
             {
-                if (_space.Tracking) LoseTracking("tracking lost: " + ARSession.notTrackingReason);
+                if (_space.Tracking || _awaitConfirm) LoseTracking("tracking lost: " + ARSession.notTrackingReason);
                 return;
             }
             var t = _camera.transform;
@@ -193,7 +255,7 @@ namespace FireDrill.Platform.Mobile
 
             if (!_space.Ready)
             {
-                HandleAlignmentTouch();
+                if (!_awaitConfirm) HandleAlignmentTouch();
                 return;
             }
             if (!_space.TryReadHead(out var pose, out long stamp)) return;
@@ -206,6 +268,7 @@ namespace FireDrill.Platform.Mobile
             if (!InputEnabled)
             {
                 _doors.Reset(); // paused or outside a run: re-seed instead of counting the walk meanwhile
+                ResetTouch();
                 return;
             }
             var crossing = _doors.Observe(_head, stamp * 1e-9, _alignment);
@@ -214,24 +277,29 @@ namespace FireDrill.Platform.Mobile
                 Debug.Log($"[FireDrill] mobile door crossing {crossing.Value}");
                 IntentRaised?.Invoke(new Intent(IntentKind.ToggleDoor, crossing.Value.EdgeId));
             }
+            if (_cfg.Handheld.TouchControls) HandleWorldTouch();
         }
 
         private void LoseTracking(string why)
         {
-            if (_space.Tracking || _space.Ready) Debug.Log("[FireDrill] mobile " + why + " → realign A/B");
+            if (_space.Tracking || _space.Ready || _awaitConfirm) Debug.Log("[FireDrill] mobile " + why + " → realign A/B");
             _space.LoseTracking();
             _doors.Reset();
             _step = 0;
+            _awaitConfirm = false;
+            if (_outlines != null) _outlines.SetActive(false);
+            ResetTouch();
             _feedback = why;
         }
 
-        // ---- temporary two-point alignment by touch (handheld, before wearing the case) ----------
+        // ---- two-point alignment by touch (handheld, before training) ----------------------------
 
         private void HandleAlignmentTouch()
         {
             var touch = Touchscreen.current?.primaryTouch;
             if (touch == null || !touch.press.wasReleasedThisFrame) return;
             var pixel = touch.position.ReadValue();
+            if (_cfg.Handheld.TouchControls && OnButton(pixel)) return; // the stop button is not a floor point
             if (_step == 0)
             {
                 if (!RaycastFloor(pixel, out _worldA)) { _feedback = "No floor plane under A. Pan slowly and retry."; return; }
@@ -249,26 +317,55 @@ namespace FireDrill.Platform.Mobile
             TryAlign(_worldA, ray.GetPoint(range));
         }
 
-        /// <summary>Place BuildingRoot from the real floor corners A and B (world, tracked) and resume.
-        /// False when the pair fails the baseline/height check or the session is not tracking.</summary>
+        /// <summary>Place BuildingRoot from the real floor corners A and B (world, tracked). The tapped A–B length must
+        /// match the registered anchor distance (Core.TwoPointAlignment). With require_door_confirm the run resumes only
+        /// after <see cref="ConfirmDoorCheck"/>. False when the pair is rejected or the session is not tracking.</summary>
         public bool TryAlign(Vector3 worldA, Vector3 worldB)
         {
             _step = 0;
-            var check = RootAlignment.Validate(worldA, worldB, _cfg.Alignment.MinBaselineM, _cfg.Alignment.HeightToleranceM);
-            if (check != RootAlignment.Check.Ok || !_space.Tracking)
+            _map.TryGetAnchors(out var a, out var b);
+            var check = TwoPointAlignment.Solve(new Vec3(worldA.x, worldA.y, worldA.z), new Vec3(worldB.x, worldB.y, worldB.z),
+                Vec2.Distance(a, b), new AlignmentLimits(_cfg.Alignment.MinBaselineM, _cfg.Alignment.HeightToleranceM));
+            if (!check.Ok || !_space.Tracking)
             {
-                _feedback = check != RootAlignment.Check.Ok ? $"A/B rejected ({check}). Tap A again." : "Not tracking.";
+                _feedback = !check.Ok
+                    ? $"A/B rejected ({check.Status}, A-B {check.BaselineM:F2} m vs {Vec2.Distance(a, b):F2} m). Tap A again."
+                    : "Not tracking.";
                 return false;
             }
-            _map.TryGetAnchors(out var a, out var b);
             var root = RootAlignment.Solve(worldA, worldB, a, b);
             _building.transform.SetPositionAndRotation(root.position, root.rotation);
             _alignment++;
             _doors.Reset();
-            _space.ConfirmAlignment();
             _feedback = "";
-            Debug.Log($"[FireDrill] mobile alignment #{_alignment}: A={worldA} B={worldB} root={root.position} yaw={root.rotation.eulerAngles.y:0.0}");
+            Debug.Log($"[FireDrill] mobile alignment #{_alignment}: A={worldA} B={worldB} A-B={check.BaselineM:F3} m (error {check.BaselineErrorM:+0.000;-0.000} m) root={root.position} yaw={root.rotation.eulerAngles.y:0.0}");
+            if (_cfg.Alignment.RequireDoorConfirm)
+            {
+                _awaitConfirm = true;
+                _outlines.SetActive(true);
+            }
+            else _space.ConfirmAlignment();
             return true;
+        }
+
+        /// <summary>The instructor saw a door outline (not A or B) on the real door: training may resume.</summary>
+        public void ConfirmDoorCheck()
+        {
+            if (!_awaitConfirm) return;
+            _awaitConfirm = false;
+            _outlines.SetActive(false);
+            _space.ConfirmAlignment();
+            Debug.Log($"[FireDrill] mobile alignment #{_alignment} confirmed on a door outline");
+        }
+
+        /// <summary>The outline did not match: tap A and B again.</summary>
+        public void RejectDoorCheck()
+        {
+            _awaitConfirm = false;
+            _outlines.SetActive(false);
+            _step = 0;
+            _feedback = "Door outline did not match. Tap A and B again.";
+            Debug.Log($"[FireDrill] mobile alignment #{_alignment} rejected at the door check");
         }
 
         private bool RaycastFloor(Vector2 pixel, out Vector3 point)
@@ -284,17 +381,132 @@ namespace FireDrill.Platform.Mobile
             return false;
         }
 
+        // ---- handheld touch: grab / use virtual objects, spray, buttons ----------------------------
+
+        private float GuiScale => Mathf.Max(1f, Screen.height / _cfg.Handheld.GuiReferenceHeight);
+
+        // Buttons in GUI units (bottom row). Screen rects are derived for hit tests on raw touches.
+        private Rect TowelRect => new Rect(10, Screen.height / GuiScale - 70, 120, 60);
+        private Rect DropRect => new Rect(140, Screen.height / GuiScale - 70, 120, 60);
+        private Rect AbortRect => new Rect(Screen.width / GuiScale - 190, Screen.height / GuiScale - 70, 180, 60);
+
+        private bool OnButton(Vector2 screen)
+        {
+            var gui = new Vector2(screen.x, Screen.height - screen.y) / GuiScale;
+            return TowelRect.Contains(gui) || DropRect.Contains(gui) || AbortRect.Contains(gui);
+        }
+
+        private void ResetTouch()
+        {
+            _touchTarget = null;
+            _touchHeld = 0f;
+            _touchFired = _touchOnButton = false;
+        }
+
+        private void HandleWorldTouch()
+        {
+            var touch = Touchscreen.current?.primaryTouch;
+            if (touch == null) return;
+            var pos = touch.position.ReadValue();
+            if (touch.press.wasPressedThisFrame)
+            {
+                ResetTouch();
+                _touchOnButton = OnButton(pos) || UiFocus;
+                if (!_touchOnButton) _touchTarget = RaycastTarget(pos);
+            }
+            if (!touch.press.isPressed)
+            {
+                if (touch.press.wasReleasedThisFrame && !_touchOnButton && !_touchFired && _touchTarget != null)
+                    RaiseTouchIntent(_touchTarget, _touchHeld);
+                ResetTouch();
+                return;
+            }
+            if (_touchOnButton) return;
+            SprayHeld = true; // Bootstrap sprays only while an extinguisher is in hand
+            _touchHeld += Time.deltaTime;
+            if (!_touchFired && IsKind(_touchTarget, ObjectKind.Faucet) && _touchHeld >= _rt.Pc.FaucetHoldS)
+            {
+                _touchFired = true;
+                Raise(new Intent(IntentKind.Use, _touchTarget, _touchHeld));
+            }
+        }
+
+        private void RaiseTouchIntent(string target, float held)
+        {
+            if (target == ItemInteractions.FireTarget || _building.Doors.ContainsKey(target)) return;
+            if (IsKind(target, ObjectKind.Faucet)) return; // needs the hold above
+            if (target.StartsWith("npc_")) Raise(new Intent(IntentKind.TalkTo, target));
+            else Raise(new Intent(IsPickable(target) ? IntentKind.Grab : IntentKind.Use, target, held));
+        }
+
+        private string RaycastTarget(Vector2 screen)
+        {
+            var ray = _camera.ScreenPointToRay(screen);
+            if (!Physics.Raycast(ray, out var hit, _camera.farClipPlane, ~0, QueryTriggerInteraction.Collide)) return null;
+            return hit.collider.GetComponentInParent<InteractTarget>()?.TargetId;
+        }
+
+        private bool IsKind(string id, ObjectKind kind) => id != null && _building.Objects.TryGetValue(id, out var o) && o.Kind == kind;
+
+        private bool IsPickable(string id) =>
+            _building.Objects.TryGetValue(id, out var o) &&
+            (o.Kind == ObjectKind.Towel || o.Kind == ObjectKind.Extinguisher || o.Kind == ObjectKind.Phone ||
+             o.Kind == ObjectKind.Document || o.Kind == ObjectKind.Bag);
+
         private void OnGUI()
         {
-            if (_space.Ready) return;
-            float scale = Mathf.Max(1f, Screen.height / 540f);
+            float scale = GuiScale;
             var matrix = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             float w = Screen.width / scale;
-            string prompt = !SessionTracking ? "Tracking... move the phone slowly"
-                          : _step == 0 ? "Align: tap floor corner A" : "Align: tap floor corner B";
-            GUI.Box(new Rect(10, 10, w - 20, 54), prompt + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
+            if (_awaitConfirm)
+            {
+                GUI.Box(new Rect(10, 10, w - 20, 54), "Check: does a green door outline (not at A or B) sit on the real door?");
+                if (GUI.Button(new Rect(10, 70, 200, 60), "Matches: start")) ConfirmDoorCheck();
+                if (GUI.Button(new Rect(220, 70, 200, 60), "No: tap A/B again")) RejectDoorCheck();
+            }
+            else if (!_space.Ready)
+            {
+                string prompt = !SessionTracking ? "Tracking... move the phone slowly"
+                              : _step == 0 ? "Align: tap floor corner A" : "Align: tap floor corner B";
+                GUI.Box(new Rect(10, 10, w - 20, 54), prompt + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
+            }
+            if (_cfg.Handheld.TouchControls) DrawHandheldButtons();
             GUI.matrix = matrix;
+        }
+
+        private void DrawHandheldButtons()
+        {
+            bool live = _space.Ready && InputEnabled;
+            GUI.enabled = live;
+            if (GUI.Button(TowelRect, "Towel")) Raise(new Intent(IntentKind.TowelToggle));
+            if (GUI.Button(DropRect, "Drop")) Raise(new Intent(IntentKind.Drop));
+            GUI.enabled = true;
+            float progress = Mathf.Clamp01(_abortHeld / _input.AbortHoldS);
+            GUI.Box(AbortRect, _abortFired ? "Stopped" : progress > 0f ? $"Stopping... {progress:P0}" : $"Hold to stop ({_input.AbortHoldS:0}s)");
+        }
+
+        /// <summary>Abort works in every state: hold the stop button for abort_hold_s (same as the volume key).
+        /// Read from the raw touch, not IMGUI events, so the hold time is frame based and reliable.</summary>
+        private void UpdateAbortButton()
+        {
+            var touch = Touchscreen.current?.primaryTouch;
+            bool holding = false;
+            if (touch != null && touch.press.isPressed)
+            {
+                var pos = touch.position.ReadValue();
+                holding = AbortRect.Contains(new Vector2(pos.x, Screen.height - pos.y) / GuiScale);
+            }
+            if (!holding)
+            {
+                _abortHeld = 0f;
+                _abortFired = false;
+                return;
+            }
+            _abortHeld += Time.unscaledDeltaTime;
+            if (_abortFired || _abortHeld < _input.AbortHoldS) return;
+            _abortFired = true;
+            Raise(new Intent(IntentKind.Abort));
         }
 
         private void OnDestroy()

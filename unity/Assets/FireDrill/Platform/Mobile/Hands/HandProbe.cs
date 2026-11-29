@@ -15,7 +15,7 @@ namespace FireDrill.Platform.Mobile
     {
         [Serializable] class Settings
         {
-            public float handle_check_radius_m, handle_hold_s, targetHz, maxAgeMs, syncMs, maxSpreadM, pinchM;
+            public float handle_check_radius_m, handle_hold_s, targetHz, maxAgeMs, syncMs, maxSpreadM, pinchM, abandonMs;
             public int inputWidth, minConfidence;
             public int[] labelsCm;
         }
@@ -43,6 +43,8 @@ namespace FireDrill.Platform.Mobile
         public bool probeMode;
         public TextAsset config;
         public TextAsset mobileInput;
+        // The main app reads the packed config files and passes their text here (no TextAssets in the APK).
+        public string configJson, mobileInputJson;
         public Transform building;
         public event Action<Intent> IntentRaised;
         public string FocusedTargetId { get; private set; }
@@ -76,10 +78,11 @@ namespace FireDrill.Platform.Mobile
 
         void OnEnable()
         {
-            settings = JsonUtility.FromJson<Settings>(config.text);
-            if (mobileInput != null)
+            settings = JsonUtility.FromJson<Settings>(config != null ? config.text : configJson);
+            string inputText = mobileInput != null ? mobileInput.text : mobileInputJson;
+            if (!string.IsNullOrEmpty(inputText))
             {
-                var input = JsonUtility.FromJson<Settings>(mobileInput.text);
+                var input = JsonUtility.FromJson<Settings>(inputText);
                 settings.handle_check_radius_m = input.handle_check_radius_m;
                 settings.handle_hold_s = input.handle_hold_s;
             }
@@ -152,6 +155,13 @@ namespace FireDrill.Platform.Mobile
             {
                 try { Observe(); }
                 finally { Release(); }
+            }
+            else if (phase == 2 && LastAge > settings.abandonMs)
+            {
+                // No result in time (dropped by the graph or a lost callback): never wait forever.
+                detector.Abandon();
+                hold.Clear(); pointer = false;
+                Release();
             }
         }
 

@@ -179,7 +179,12 @@ namespace FireDrill.Tests.Mobile
 
             var worldA = new Vector3(2f, -1.4f, 3f);
             var worldB = worldA + new Vector3(1.2f, 0.02f, 1.6f);
+            Assert.IsFalse(mobile.TryAlign(worldA, worldA + new Vector3(2.5f, 0f, 0f)), "A-B 2.5 m does not match the 2.0 m anchors");
             Assert.IsTrue(mobile.TryAlign(worldA, worldB));
+            Assert.IsTrue(mobile.AwaitingDoorConfirm, "A/B accepted: waits for the instructor door check");
+            Assert.IsFalse(mobile.TrackedSpace.Ready);
+            mobile.ConfirmDoorCheck();
+            Assert.IsTrue(mobile.TrackedSpace.Ready);
             // A lands on anchor A (6, 13) of the demo graph.
             Assert.Less(Vector3.Distance(boot.Building.transform.TransformPoint(new Vector3(6, 0, 13)), worldA), 1e-3f);
 
@@ -201,6 +206,7 @@ namespace FireDrill.Tests.Mobile
             yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; });
             yield return null;
             Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+            mobile.ConfirmDoorCheck();
             fake.Camera = At(boot, 6f, 13f);
             yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}");
             yield return null;
@@ -247,6 +253,7 @@ namespace FireDrill.Tests.Mobile
             int before = boot.Recorder.Events.Count(e => e.Type == EventTypes.DoorOpen || e.Type == EventTypes.DoorClose);
             var camera = fake.Camera.position;
             Assert.IsTrue(mobile.TryAlign(new Vector3(0, 0, 1.3f), new Vector3(0, 0, 3.3f)));
+            mobile.ConfirmDoorCheck();
             fake.Camera = new Pose(camera, fake.Camera.rotation);
             for (int i = 0; i < 10; i++) yield return null;
             Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons, "Bootstrap clears Realigning on its next update");
