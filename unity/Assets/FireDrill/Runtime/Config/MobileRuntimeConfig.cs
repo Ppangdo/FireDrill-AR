@@ -35,6 +35,9 @@ namespace FireDrill.Runtime
             public float GuiReferenceHeight { get; set; }
             /// <summary>Door outline drawn for the instructor's alignment check (m).</summary>
             public float OutlineWidthM { get; set; }
+            /// <summary>Phrase replacements [pc, phone] applied to on-screen texts (prompts, objective, subtitles,
+            /// dialogue lines, item help) so key hints read as touch hints. Longer phrases first.</summary>
+            public System.Collections.Generic.List<System.Collections.Generic.List<string>> TextReplace { get; set; }
         }
 
         public sealed class RigSettings

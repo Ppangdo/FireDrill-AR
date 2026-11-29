@@ -298,8 +298,10 @@ namespace FireDrill.Platform.Mobile
         {
             var touch = Touchscreen.current?.primaryTouch;
             if (touch == null || !touch.press.wasReleasedThisFrame) return;
-            var pixel = touch.position.ReadValue();
-            if (_cfg.Handheld.TouchControls && OnButton(pixel)) return; // the stop button is not a floor point
+            if (_cfg.Handheld.TouchControls && OnButton(touch.position.ReadValue())) return; // the stop button is not a floor point
+            // Capture at the crosshair, wherever the finger lands: the live A-B hint is measured at the screen centre,
+            // and a finger tap on the floor point would hide it and land somewhere else (11/29: 2.73 m vs 2.00 m).
+            var pixel = new Vector2(Screen.width / 2f, Screen.height / 2f);
             if (_step == 0)
             {
                 if (!RaycastFloor(pixel, out _worldA)) { _feedback = "No floor plane under A. Pan slowly and retry."; return; }
@@ -331,6 +333,7 @@ namespace FireDrill.Platform.Mobile
                 _feedback = !check.Ok
                     ? $"A/B rejected ({check.Status}, A-B {check.BaselineM:F2} m vs {Vec2.Distance(a, b):F2} m). Tap A again."
                     : "Not tracking.";
+                Debug.Log("[FireDrill] mobile " + _feedback);
                 return false;
             }
             var root = RootAlignment.Solve(worldA, worldB, a, b);
@@ -386,14 +389,18 @@ namespace FireDrill.Platform.Mobile
         private float GuiScale => Mathf.Max(1f, Screen.height / _cfg.Handheld.GuiReferenceHeight);
 
         // Buttons in GUI units (bottom row). Screen rects are derived for hit tests on raw touches.
-        private Rect TowelRect => new Rect(10, Screen.height / GuiScale - 70, 120, 60);
-        private Rect DropRect => new Rect(140, Screen.height / GuiScale - 70, 120, 60);
-        private Rect AbortRect => new Rect(Screen.width / GuiScale - 190, Screen.height / GuiScale - 70, 180, 60);
+        private Rect TowelRect => new Rect(10, Screen.height / GuiScale - 70, 110, 60);
+        private Rect DropRect => new Rect(125, Screen.height / GuiScale - 70, 110, 60);
+        private Rect Bag1Rect => new Rect(240, Screen.height / GuiScale - 70, 110, 60);
+        private Rect Bag2Rect => new Rect(355, Screen.height / GuiScale - 70, 110, 60);
+        // Top right, below the alignment prompt: the inventory panel sits bottom right during training.
+        private Rect AbortRect => new Rect(Screen.width / GuiScale - 190, 100, 180, 60);
 
         private bool OnButton(Vector2 screen)
         {
             var gui = new Vector2(screen.x, Screen.height - screen.y) / GuiScale;
-            return TowelRect.Contains(gui) || DropRect.Contains(gui) || AbortRect.Contains(gui);
+            return TowelRect.Contains(gui) || DropRect.Contains(gui) || Bag1Rect.Contains(gui) || Bag2Rect.Contains(gui) ||
+                   AbortRect.Contains(gui);
         }
 
         private void ResetTouch()
@@ -468,14 +475,21 @@ namespace FireDrill.Platform.Mobile
             else if (!_space.Ready)
             {
                 string prompt = !SessionTracking ? "Tracking... move the phone slowly"
-                              : _step == 0 ? "Align: tap floor corner A" : "Align: tap floor corner B" + BaselineHint();
+                              : _step == 0 ? "Align: put + on floor corner A, then tap anywhere"
+                              : "Align: put + on floor corner B, then tap anywhere" + BaselineHint();
                 GUI.Box(new Rect(10, 10, w - 20, 80), prompt + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
             }
             if (_cfg.Handheld.TouchControls) DrawHandheldButtons();
             GUI.matrix = matrix;
             if (!_space.Ready && !_awaitConfirm && SessionTracking)
             {
-                GUI.Label(new Rect(Screen.width / 2f - 10, Screen.height / 2f - 14, 20, 28), "+"); // crosshair for the hint
+                // Crosshair: A and B are captured here.
+                float cx = Screen.width / 2f, cy = Screen.height / 2f, arm = 24f * scale, thick = 2f * scale;
+                var colour = GUI.color;
+                GUI.color = Color.yellow;
+                GUI.DrawTexture(new Rect(cx - arm, cy - thick / 2f, arm * 2f, thick), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cx - thick / 2f, cy - arm, thick, arm * 2f), Texture2D.whiteTexture);
+                GUI.color = colour;
                 if (_step == 1)
                 {
                     var s = _camera.WorldToScreenPoint(_worldA);
@@ -506,6 +520,8 @@ namespace FireDrill.Platform.Mobile
             GUI.enabled = live;
             if (GUI.Button(TowelRect, "Towel")) Raise(new Intent(IntentKind.TowelToggle));
             if (GUI.Button(DropRect, "Drop")) Raise(new Intent(IntentKind.Drop));
+            if (GUI.Button(Bag1Rect, "Bag 1")) Raise(new Intent(IntentKind.SwapBag1));
+            if (GUI.Button(Bag2Rect, "Bag 2")) Raise(new Intent(IntentKind.SwapBag2));
             GUI.enabled = true;
             float progress = Mathf.Clamp01(_abortHeld / _input.AbortHoldS);
             GUI.Box(AbortRect, _abortFired ? "Stopped" : progress > 0f ? $"Stopping... {progress:P0}" : $"Hold to stop ({_input.AbortHoldS:0}s)");

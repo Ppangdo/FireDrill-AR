@@ -92,7 +92,10 @@ namespace FireDrill.Runtime
             var state = flow.State;
 
             bool wasShowingStart = StartShown;
-            UiPanel.Show(_start, state == FlowState.Boot || state == FlowState.Calibration);
+            // A platform that runs its own Calibration (phone: A/B alignment) draws its own prompts; the PC start screen
+            // would cover the camera view and pop up the keyboard for the participant code.
+            UiPanel.Show(_start, (state == FlowState.Boot || state == FlowState.Calibration) &&
+                                 !(_boot.Platform is IPlatformCalibration));
             if (StartShown)
             {
                 _server.text = ServerText();
@@ -122,6 +125,22 @@ namespace FireDrill.Runtime
             UiPanel.Show(_ending, state == FlowState.Ending);
             if (state == FlowState.Ending) FillEnding();
             UiPanel.Show(_aborted, state == FlowState.Aborted);
+            var replace = _boot.Mobile?.Handheld?.TextReplace;
+            if (replace != null && replace.Count > 0) ApplyTouchText(replace);
+        }
+
+        /// <summary>Phone handheld: rewrite key hints (E, F, H, T, G, mouse) into touch hints, from mobile_runtime.json.
+        /// Runs after the PC texts are set each frame; the replacements never contain their own sources.</summary>
+        private void ApplyTouchText(System.Collections.Generic.List<System.Collections.Generic.List<string>> replace)
+        {
+            foreach (var label in new[] { _subtitle, _objective, _prompt, _line, _itemHelp, _towelHelp })
+            {
+                if (label == null || string.IsNullOrEmpty(label.text)) continue;
+                var text = label.text;
+                foreach (var pair in replace)
+                    if (pair != null && pair.Count == 2 && !string.IsNullOrEmpty(pair[0])) text = text.Replace(pair[0], pair[1]);
+                if (text != label.text) label.text = text;
+            }
         }
 
         // ---- dialogue ------------------------------------------------------------
