@@ -183,6 +183,12 @@ namespace FireDrill.Tests.PlayMode
             yield return Harness.WaitFor(() => boot.Dialogue.NodeId == "intro_1", 5f, () => "no opening dialogue");
             boot.Dialogue.ChooseIndex(0);
             yield return Harness.WaitFor(() => pc.InputEnabled && !pc.UiFocus, 5f, () => "PC input disabled");
+            // Batch-mode players have no window focus; without this the queued key events never reach Keyboard.current.
+            var background = InputSystem.settings.backgroundBehavior;
+            var editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode =
+                InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             var keyboard = InputSystem.AddDevice<Keyboard>();
             try
             {
@@ -195,7 +201,7 @@ namespace FireDrill.Tests.PlayMode
                 pc.Camera.transform.LookAt(target);
                 Physics.SyncTransforms();
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
-                yield return Harness.WaitFor(() => boot.Items.Inventory.Hand == id, 2f, () => "initial pickup");
+                yield return Harness.WaitFor(() => boot.Items.Inventory.Hand == id, 2f, () => $"initial pickup (focus {pc.FocusedTargetId}, refusal {boot.Items.LastRefusal})");
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 yield return Harness.WaitFor(() => !boot.Items.Busy, 3f, () => "pickup cooldown");
 
@@ -219,6 +225,8 @@ namespace FireDrill.Tests.PlayMode
             finally
             {
                 InputSystem.RemoveDevice(keyboard);
+                InputSystem.settings.backgroundBehavior = background;
+                InputSystem.settings.editorInputBehaviorInPlayMode = editorInput;
             }
         }
 

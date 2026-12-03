@@ -103,6 +103,8 @@ namespace FireDrill.Platform.Pc
             _graph = ctx.Config.Graph;
             _standing = ctx.Config.Evaluation.StandingHeadM;
             _head = _headTarget = _standing;
+            // Aim rays start at the head and must not stop on the trainee's own capsule when looking down.
+            gameObject.layer = LayerMask.NameToLayer("Ignore Raycast");
             _body = gameObject.AddComponent<CharacterController>();
             _body.radius = _pc.BodyRadiusM;
             _body.skinWidth = Mathf.Min(_body.skinWidth, _pc.BodyRadiusM * 0.1f);
@@ -290,7 +292,7 @@ namespace FireDrill.Platform.Pc
                 var toHandle = handle - camera.position;
                 toHandle.y = 0f;
                 if (Vector3.Dot(camera.forward, toHandle) <= 0f || distance >= bestDistance) continue;
-                if (Physics.Linecast(camera.position, handle, out var hit, ~0, QueryTriggerInteraction.Ignore) &&
+                if (Physics.Linecast(camera.position, handle, out var hit, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) &&
                     hit.collider.GetComponentInParent<DoorView>() != door) continue;
                 nearest = edge.Id;
                 bestDistance = distance;
@@ -306,7 +308,7 @@ namespace FireDrill.Platform.Pc
             // Item interactions measure reach along the floor. Allow the sight ray to reach
             // a low object within that range even when looking down from standing height.
             float sightRange = Mathf.Sqrt(range * range + ray.origin.y * ray.origin.y);
-            if (Physics.Raycast(ray, out var hit, sightRange, ~0, QueryTriggerInteraction.Collide))
+            if (Physics.Raycast(ray, out var hit, sightRange, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
             {
                 var target = hit.collider.GetComponentInParent<InteractTarget>();
                 if (target != null)
@@ -347,7 +349,7 @@ namespace FireDrill.Platform.Pc
         {
             // Extend to the collider's far side so a ray aimed at its boundary can register contact.
             float distance = toward.magnitude + collider.bounds.extents.magnitude;
-            return Physics.Raycast(origin, toward.normalized, out var hit, distance, ~0, QueryTriggerInteraction.Collide) &&
+            return Physics.Raycast(origin, toward.normalized, out var hit, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide) &&
                 hit.collider == collider && InHorizontalReach(origin, hit.point, range);
         }
 
