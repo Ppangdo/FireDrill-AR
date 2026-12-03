@@ -264,7 +264,7 @@ namespace FireDrill.Runtime
             UnityEngine.Object.Destroy(knob.GetComponent<Collider>());
 
             var door = pivot.AddComponent<DoorView>();
-            door.Init(edge.Id, closed, open, cfg.DoorSwingS, leaf.GetComponent<Collider>());
+            door.Init(edge.Id, closed, open, cfg.DoorSwingS, leaf.GetComponent<Collider>(), knob.transform);
             door.SetOpen(edge.DoorOpen ?? false, instant: true);
             view.Doors[edge.Id] = door;
         }

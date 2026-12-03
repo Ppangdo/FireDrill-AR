@@ -48,16 +48,18 @@ namespace FireDrill.Runtime
         private float _progress; // 0 closed .. 1 open
 
         public string EdgeId { get; private set; }
+        public Transform Handle { get; private set; }
         public bool IsOpen { get; private set; }
         public bool Moving => IsOpen ? _progress < 1f : _progress > 0f;
 
-        public void Init(string edgeId, Quaternion closed, Quaternion open, float swingS, Collider collider)
+        public void Init(string edgeId, Quaternion closed, Quaternion open, float swingS, Collider collider, Transform handle)
         {
             EdgeId = edgeId;
             _closed = closed;
             _open = open;
             _swingS = swingS;
             _collider = collider;
+            Handle = handle;
         }
 
         public void SetOpen(bool open, bool instant = false)

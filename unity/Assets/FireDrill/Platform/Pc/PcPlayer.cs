@@ -278,17 +278,20 @@ namespace FireDrill.Platform.Pc
 
             string nearest = null;
             float bestDistance = float.MaxValue;
-            var forward = _camera.transform.forward;
+            var camera = _camera.transform;
             foreach (var edge in _graph.EdgesOf(zone))
             {
-                if (edge.Type != EdgeType.Door) continue;
-                var handle = edge.Handle ?? new Vec3(edge.Center.X, 1f, edge.Center.Z);
-                var distance = Vec2.Distance(head.Xz, handle.Xz);
+                if (!_building.Doors.TryGetValue(edge.Id, out var door)) continue;
+                var handle = door.Handle.position;
+                var distance = Vec2.Distance(head.Xz, new Vec2(handle.x, handle.z));
                 if (distance > _pc.HandleRangeM) continue;
                 if (edge.Id == focusedId) return edge.Id;
 
-                var toDoor = new Vector3(edge.Center.X - head.X, 0f, edge.Center.Z - head.Z);
-                if (Vector3.Dot(forward, toDoor) <= 0f || distance >= bestDistance) continue;
+                var toHandle = handle - camera.position;
+                toHandle.y = 0f;
+                if (Vector3.Dot(camera.forward, toHandle) <= 0f || distance >= bestDistance) continue;
+                if (Physics.Linecast(camera.position, handle, out var hit, ~0, QueryTriggerInteraction.Ignore) &&
+                    hit.collider.GetComponentInParent<DoorView>() != door) continue;
                 nearest = edge.Id;
                 bestDistance = distance;
             }
