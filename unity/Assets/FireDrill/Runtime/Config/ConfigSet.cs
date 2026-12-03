@@ -47,6 +47,22 @@ namespace FireDrill.Runtime
 
         private static string Text(string dir, string file)
         {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            if (dir == DefaultDirectory)
+            {
+                using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+                using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+                using var assets = activity.Call<AndroidJavaObject>("getAssets");
+                using var stream = assets.Call<AndroidJavaObject>("open", "FireDrill/Config/" + file);
+                using var scanner = new AndroidJavaObject("java.util.Scanner", stream, "UTF-8");
+                try
+                {
+                    using var reader = scanner.Call<AndroidJavaObject>("useDelimiter", @"\A");
+                    return reader.Call<bool>("hasNext") ? reader.Call<string>("next") : string.Empty;
+                }
+                finally { scanner.Call("close"); }
+            }
+#endif
             var path = Path.Combine(dir, file);
             if (!File.Exists(path)) throw new ConfigException(file, $"file not found: {path}");
             return File.ReadAllText(path);

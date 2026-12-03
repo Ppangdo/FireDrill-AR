@@ -9,6 +9,19 @@ using UnityEngine.SceneManagement;
 
 namespace FireDrill.Editor
 {
+    // Package the same source configs used by PC play mode when building a Quest APK.
+    public sealed class AndroidConfigPackaging : UnityEditor.Build.BuildPlayerProcessor
+    {
+        public override int callbackOrder => 0;
+
+        public override void PrepareForBuild(UnityEditor.Build.BuildPlayerContext context)
+        {
+            if (context.BuildPlayerOptions.target != BuildTarget.Android) return;
+            foreach (var file in Directory.GetFiles("Assets/FireDrill/Config", "*.json"))
+                context.AddAdditionalPathToStreamingAssets(file, "FireDrill/Config/" + Path.GetFileName(file));
+        }
+    }
+
     /// <summary>Project setup that people must not do by hand (명세서 16.1, 16.2). Run in batch mode:
     /// Unity -batchmode -quit -projectPath unity -executeMethod FireDrill.Editor.ProjectSetup.Run</summary>
     public static class ProjectSetup
@@ -99,6 +112,19 @@ namespace FireDrill.Editor
 
     public static class Build
     {
+        public static void Quest2()
+        {
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { ProjectSetup.ScenePath },
+                locationPathName = "Builds/Quest2/FireDrill.apk",
+                target = BuildTarget.Android,
+                options = BuildOptions.None
+            });
+            if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                throw new System.InvalidOperationException("Quest 2 APK build: " + report.summary.result);
+        }
+
         /// <summary>Unity -batchmode -quit -projectPath unity -executeMethod FireDrill.Editor.Build.Pc
         /// → unity/Builds/Pc/FireDrill.exe with Config copied to StreamingAssets.</summary>
         public static void Pc()

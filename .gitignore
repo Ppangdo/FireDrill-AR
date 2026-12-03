@@ -40,3 +40,6 @@ out/
 # Build-time copy made by FireDrill.Editor.Build.Pc (never commit)
 unity/Assets/StreamingAssets/
 unity/Assets/StreamingAssets.meta
+
+# Unity temp tool cache
+unity/.utmp/

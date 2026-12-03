@@ -7,6 +7,8 @@
 명세서 15장의 0~7단계를 모두 끝내 main에 병합했다. **PC 데모는 처음부터 끝까지(시작 화면 → 튜토리얼 → 화재 → 결말 → 리포트) 자동 테스트로는 돈다.** 남은 것은 8단계(사람이 직접 플레이하며 다듬기)다. 마감은 2026-12-18.
 
 ## 진행 상황
+2026-11-22 범위 결정: Quest 2는 중간 AR 데모에만 사용한다. PC 훈련 기능 전체를 유지하고, 최종 시연에서는 스마트폰이 영상처리를 수행한다. Quest 2에서 먼저 공통 설정 JSON의 APK 포함 및 로딩을 구현했다. 기기 빌드, XR 입력·공간 정합·패스스루, 전체 훈련 흐름의 실기 검증은 남아 있다.
+
 | 단계 | 내용 | PR | 테스트 (완료 시점 누적) |
 | --- | --- | --- | --- |
 | 0 계약 | JSON 스키마, 데모 설정, 표준 로그 3종, 참조 평가기·화재 모델, CI | #1 | Python 27, EditMode 9 |
@@ -42,10 +44,28 @@
 | 판정 기준(30·60초, 자세 80% 등) 지도교수 확인 | `Config/evaluation.json` `thresholds` | 8단계 |
 | 튜토리얼 대본·NPC 이름·말투 검토 (현재 민지·준호 임시) | `Config/dialogue.json`, `scenario.json` `npcs` | 8단계 |
 | Anthropic API 키 발급 → `server/.env`, 실제 NPC 캐시 생성 후 검토 | `server/.env`, `scripts/build_npc_cache.py --mode claude --overwrite` | 시연 전 |
-| Quest 3 확보 여부 (기한 11/24, 없으면 PC 데모만) | — | 결정 필요 |
+| Quest 3 확보 여부 (기한 11/24, 없으면 PC 데모만). Quest 2는 확보함 → 아래 "Quest 2" | — | 결정 필요 |
+| Quest 2 개발자 모드 켜기 (developers.meta.com 조직 생성 → 앱에서 개발자 모드 → 헤드셋에서 USB 디버깅 허용) | 헤드셋·Meta 계정 | Quest 빌드 전 |
 | 실제 훈련 건물 확정 시 평면 → 구역 그래프 | `Config/zone_graph.json` (+ 시나리오·플레이 스크립트 id) | 12/18 이후 가능 |
 
 바꿀 수 있는 값과 바꾸는 방법은 명세서 17장 표에 있다.
+
+## Quest 2 (2026-11-21 확보)
+- 상태: 중고 기기를 초기화하고 팀 계정으로 설정을 마쳤다. PC Meta Horizon Link 앱으로 Quest Link(케이블) 연결을 확인했다.
+  - 지금 케이블은 USB 2.0이라 경고가 뜨지만 동작한다. 화질·지연을 위해 USB 3.0(5Gbps 이상, 3m) C 케이블을 권장한다.
+  - Air Link는 PC와 헤드셋 모두 5GHz Wi‑Fi일 때만 쓸 만하다. 개발 PC는 현재 2.4GHz에 연결돼 있다.
+- 미완료: 개발자 모드·adb 인식, Unity Android Build Support 모듈 설치.
+- 명세서(Quest 3 전제)와 다른 점. 기능 지원 여부는 Meta 기기 사양 기준이고, 기기에서 직접 확인한 것은 Link뿐이다.
+
+  | 기능 | Quest 3 (명세서 전제) | Quest 2 |
+  | --- | --- | --- |
+  | 패스스루 | 컬러 | 흑백(저해상도). Passthrough API는 지원 |
+  | 깊이 기반 가림 (Depth API) | 지원 | 불가 (깊이 센서 없음) |
+  | MR Utility Kit 장면 | 자동 스캔 + 장면 메시 | 수동 공간 설정(벽·가구 상자)만, 장면 메시 없음 |
+  | 공간 앵커 | 지원 | 지원 |
+  | 손 추적 | 지원 | 지원 (정확도는 낮음) |
+  | Link로 PC VR 실행 | 지원 | 지원 (확인함) |
+- 프로젝트에 미치는 영향: 지금 PC 데모는 평면 화면 앱이라 Link를 켜도 VR로 보이지 않는다. 헤드셋에서 보려면 XR(OpenXR/Meta XR) 패키지를 넣어야 하는데, 현재 범위 규칙("Quest 패키지는 넣지 않는다")을 바꾸는 일이라 사람이 결정한다.
 
 ## 알아 둘 것
 - **LLM 공급자**: 서버는 Anthropic(Claude) API를 쓴다 — NPC `claude-haiku-5-5`, 리포트 `claude-sonnet-5-5` (`server/app/llm.py`). 다른 공급자로 바꾸려면 이 파일과 `server/prompts/`를 고치고 `LLM_MODE`에 항목을 추가한다(계약은 그대로). 키가 없으면 `fake`로 모든 기능이 돈다.
