@@ -19,6 +19,24 @@
 - 모바일 추적 입력 뼈대: TrackedBuildingSpace는 세션별 단조 나노초 시각과 월드 카메라 자세를 받아 건물 좌표로 제공한다. 추적 상실 후에는 새 프레임과 정렬 확인이 모두 필요하다. Bootstrap은 추적·정렬 정지 사유를 한 번에 갱신하고, 정지 중 구역·자세 샘플 및 탈출 판정을 보류한다. Runtime과 PlayMode 어셈블리는 Roslyn으로 컴파일했다. 새 복구 테스트는 Unity 라이선스 오류 198로 실행 전 중단(out/tracking.log).
 - 다음 연결 지점: 실제 모바일 플랫폼에서 ARCore 세션마다 TrackedBuildingSpace를 생성해 Space로 노출한다. 촬영 시각과 대응하는 자세를 Observe에 전달하고 프레임 중단·추적 상실 시 LoseTracking을 호출한다. A·B 정렬 및 독립 문틀 교관 확인 뒤 ConfirmAlignment를 호출한다. 현재 이 공급자와 화면은 아직 없고 S26 APK 실측 전이다.
 - 남은 실기: 케이스 확보, 0단계 광학/중단·자세, 0b 손 깊이 실험. 모바일 카메라·렌즈·손 추론은 아직 미구현이다. 기존 마커 APK는 이 검수에 사용하지 않는다.
+### 교관 등록을 본 앱에 통합 (11/29, 사람 결정: 별도 앱 대신 본 앱 메뉴)
+
+- **이유**: 교관 앱(`com.firedrill.mobile.instructor`)과 본 앱(`com.firedrill.mobile`)은 앱 ID가 달라 서로의 `persistentDataPath`를 읽지 못한다. 그래서 등록 지도를 본 앱이 읽으려면 같은 앱이어야 한다.
+- **구조**: `Build.Mobile`이 빌드 때 임시 시작 메뉴 씬(0번, `MobileLauncher` 하나)을 만들고 `[메뉴, Bootstrap.unity]`로 빌드한다. 메뉴에는 저장 지도 요약(판본·구역·문·A–B)이 나오고 버튼이 두 개다. **Training**은 Bootstrap(1번 씬)을 연다. **Floor registration (instructor)**는 메뉴 씬 안에서 AR Session·XR Origin·평면/레이캐스트 관리자와 `FloorMapEditor`를 실행 중에 만든다. 설정은 압축 해제한 `mobile_probe.json`·`mobile_instructor.json`, 카메라 수치는 `mobile_runtime.json`에서 읽는다. NPC id는 템플릿 `scenario.json`의 id(npc_minji, npc_junho)를 쓴다. 저장 위치는 `files/floormap/`(floor_map.json, floor_zone_graph.json, draft, v{n} 백업, photos/)이고, 이제 본 앱과 같은 공간이다. 편집기의 **Menu** 버튼(시작 화면, 편집 메뉴)은 임시본을 남기고 메뉴 씬을 다시 연다.
+- **손 인식 연결 수정**: `MobileHands`는 `AfterSceneLoad`(첫 씬 한 번)에 붙었다. 그런데 이제 첫 씬이 메뉴라 훈련에서는 손잡이 확인이 사라진다(검토에서 발견). 그래서 `sceneLoaded`마다 붙도록 바꾸고 중복 부착을 막았다.
+- **11/28 교훈 반영 (FloorMapEditor)**:
+  - 모든 캡처를 **화면 중앙 십자선**에서 한다. 손가락 위치는 쓰지 않고, 버튼에서 시작한 터치는 캡처하지 않는다.
+  - 손잡이는 그 문의 **"Door is closed" 버튼을 누르기 전에는 거부**한다.
+  - 상단을 겨눌 때 **문 높이를 실시간 표시**하고, 상단과 문 등록이 끝나면 **폭×높이**를 띄워 줄자와 바로 비교하게 한다.
+  - 문 등록 Undo를 한 단계씩 되돌리게 했다.
+  - 버튼은 좌우 좁은 열에만 두어 십자선과 하단을 가리지 않는다.
+  - 새 **Start point** 도구를 넣었다. 출발 지점이 있는 구역의 `spawn` 하나만 남긴다.
+  - 편집 메뉴 요약에 "훈련에 아직 필요한 것"을 표시한다(출구 구역, 발화 구역, 출발점, 서류, NPC 2명, 문). 저장을 막지는 않는다.
+  - 저장 실패 문구가 머리말에서 잘리지 않게 했다.
+  - B 전에 끊긴 새 지도 임시본을 이어서 할 수 있게 고쳤다.
+- **검증**: Hub 환경에서 컴파일 `error CS` 0, EditMode 171/171(`out/launcher-editmode.xml`), PlayMode 37/37(`out/launcher-playmode.xml`). 빌드 성공(`out/launcher-build.log`, APK 57MB). 23:19에 S26에 `adb install -r`로 설치했고 앱 데이터는 유지했다. 실행 직후 Unity 예외 로그는 없었다. 폰 화면이 꺼져 있어 **메뉴 화면과 등록 화면은 아직 사람이 확인하지 않았다**. 독립 검토(3관점 + 반박 검증)에서 확인된 결함 4건은 모두 고쳤다.
+- **아직 아닌 것**: 훈련은 여전히 데모 건물(`zone_graph.json`)과 임시 A–B 2.00m를 쓴다(다음 단계 2). 별도 교관 APK 빌드 스크립트 `BuildFloorInstructor`는 남겨 두었으나 쓰지 않는다. 화면 글자는 IMGUI 영어다.
+
 ### S26 정지 상태 정렬 실험
 
 - **11/24 실측 대조와 진단 빌드**: 22:53 저장 지도를 `out/map-backup/probe-floor_2026-11-24_2253.json`에 백업했다(SHA-256 bf3d81ac…0170, 업데이트 설치 전후 동일). 줄자 실측은 문 너비 약 0.66m(±5%), 높이 약 1.90m(±5%), A–B 약 2.40m(±10%)다. 저장값 대비 비율은 너비 0.75, A–B 0.74, 높이 0.64다. 너비와 A–B가 같은 비율로 줄어든 것은 A 기준 수평면이 실제 바닥보다 높게 잡힌 경우(카메라 중심 축소)와 일치한다. 높이의 추가 부족분은 상단 지정 오차로 추정하며 미확정이다. 진단 빌드(23:16 설치, `out/diag-build.log`)는 화면에 카메라의 A 평면·조준 평면·최저 상향 평면 위 높이를 표시하고, 캡처·초기화·확인마다 `files/probe-diag.jsonl`(지도·평가 로그와 별도)에 시각, 터치 위치, 카메라 자세, 맞은 평면 ID·높이, 최저 평면 높이, 계산 좌표, 정렬 세대를 기록한다. 다음 현장 확인은 A만 찍고 "Cam above A"가 폰을 든 실제 높이와 맞는지 보는 것이다.

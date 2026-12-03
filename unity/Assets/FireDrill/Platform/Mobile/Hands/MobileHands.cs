@@ -2,6 +2,7 @@ using System.IO;
 using FireDrill.Core;
 using FireDrill.Runtime;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.XR.ARFoundation;
 
 namespace FireDrill.Platform.Mobile
@@ -19,12 +20,23 @@ namespace FireDrill.Platform.Mobile
         private string _edge;
         private int _alignment = -1;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        /// <summary>The phone app starts in the menu scene and loads Bootstrap later (MobileLauncher), so attach on every
+        /// scene load, not once after the first one (AfterSceneLoad runs only for scene 0).</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void Subscribe()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => Attach();
+
         private static void Attach()
         {
             if (Application.platform != RuntimePlatform.Android) return; // MediaPipe bridge is Android only
             var platform = FindFirstObjectByType<MobilePlatform>();
             if (platform == null || platform.Camera == null) return;
+            if (platform.GetComponent<MobileHands>() != null) return; // already attached to this platform
             var settings = Path.Combine(platform.ConfigDirectory, ConfigFile);
             if (!File.Exists(settings)) { Debug.LogWarning("[FireDrill] hands off: " + settings + " missing"); return; }
             var input = Path.Combine(platform.ConfigDirectory, "mobile_input.json");

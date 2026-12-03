@@ -151,7 +151,7 @@ ARCameraManager.TryAcquireLatestCpuImage
 | `SceneBuilder` 표현 모드(가림막) | 예정 |
 | UI 렌더 텍스처 출력 | 예정 |
 | 모바일 플랫폼 팩터리와 어댑터 | 예정 |
-| 층 지도 계약·변환기·교관 편집기 | 예정 |
+| 층 지도 계약·변환기·교관 편집기 | 구현됨. 교관 편집기는 본 앱 시작 메뉴에 통합(11/29), 실기 등록 전 |
 | 손 브리지, 렌즈 합성, 볼륨 키 | 예정 |
 
 이 변경은 `codex/mobile-foundation` 브랜치에 있고, PC 작업 브랜치(`stage8/polish`)와 합칠 때 `Bootstrap`과 상호작용 코드를 대조해야 한다.

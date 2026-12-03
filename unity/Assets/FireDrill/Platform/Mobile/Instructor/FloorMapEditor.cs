@@ -18,11 +18,17 @@ namespace FireDrill.Platform.Mobile.Instructor
     /// edit; Save runs the reference checks and replaces the current map only when they pass.
     ///
     /// Lessons from the 11/28 FloorProbe field run, built in here:
-    ///  - the handle is registered with the door CLOSED (an open leaf projected onto the jamb plane gave 30 cm);
-    ///  - upper points show their height live, before the tap is accepted;
-    ///  - only drawn buttons take touches; every other pixel is a capture, so the bottom of the screen is usable;
+    ///  - the handle is registered with the door CLOSED (an open leaf projected onto the jamb plane gave 30 cm):
+    ///    the handle capture is refused until "Door is closed" is pressed for that doorway;
+    ///  - upper points show their height live at the crosshair, and a finished doorway shows its width x height
+    ///    so it can be compared with a tape at once (11/28: top registered 2.01 m, real 1.90 m);
+    ///  - every capture is taken at the screen-centre crosshair, wherever the finger lands (a finger hides the
+    ///    point and lands elsewhere; 11/29 main app A-B 2.73 m vs 2.00 m);
+    ///  - buttons sit in two narrow side columns, never over the crosshair or the bottom of the view;
     ///  - the readout shows the camera height above the A plane and above the lowest detected plane.
     /// The FloorProbe app and its build script are left as they are.
+    /// In the phone app it runs from the start menu (MobileLauncher), in the same app as training, so training
+    /// reads the map it saves under persistentDataPath/floormap.
     /// </summary>
     public sealed class FloorMapEditor : MonoBehaviour
     {
@@ -32,9 +38,14 @@ namespace FireDrill.Platform.Mobile.Instructor
         public InstructorSettings settings = new InstructorSettings();
         /// <summary>Optional scenario.json the map must satisfy (SPEC_MOBILE 4.3). Null = map checks only.</summary>
         public TextAsset scenarioJson;
+        /// <summary>NPC ids to register when no scenario is checked (the template scenario's NPCs, so a scenario
+        /// made from this map keeps their names). Empty = npc_1, npc_2, ...</summary>
+        public string[] npcIdHints = Array.Empty<string>();
+        /// <summary>Back to the app's start menu; null hides the button (stand-alone instructor build).</summary>
+        public Action onMenu;
 
         enum Stage { Start, AnchorA, AnchorB, Edit }
-        enum Tool { None, Zone, Edge, Object, Npc, Fire, Check }
+        enum Tool { None, Zone, Edge, Object, Npc, Fire, Start, Check }
         enum Surface { DetectedPlane, Floor, DoorPlane, UprightPlane }
 
         static readonly ZoneType[] ZoneTypes = (ZoneType[])Enum.GetValues(typeof(ZoneType));
@@ -61,6 +72,7 @@ namespace FireDrill.Platform.Mobile.Instructor
         int zoneType, edgeType, kind, edgeStep, objectStep, checkEdge, checkStep;
         float ceiling;
         bool movable = true, doorOpen;
+        bool doorClosed; // the instructor confirmed the door of the doorway being registered is closed (handle step)
         FloorEdge edge;
         int sideFromHandle; // 0 = both sides (null), 1 = from, 2 = to
         Vec3 objectFloor;
@@ -71,13 +83,14 @@ namespace FireDrill.Platform.Mobile.Instructor
         readonly List<(Rect rect, Action action)> buttons = new List<(Rect, Action)>();
         readonly List<(Rect rect, Action action)> drawnButtons = new List<(Rect, Action)>();
         readonly List<ARRaycastHit> hits = new List<ARRaycastHit>();
-        Vector2? pressPixel;
+        bool pressOnButton; // the current touch began on a drawn button: its release never captures
         TouchScreenKeyboard keyboard;
         Action<string> keyboardDone;
         bool hideGui;
 
         bool Tracking => ARSession.state == ARSessionState.SessionTracking;
         float UiScale => Mathf.Min(Screen.width / 800f, Screen.height / 400f);
+        static Vector2 Crosshair => new Vector2(Screen.width, Screen.height) / 2;
 
         // ── lifecycle ──────────────────────────────────────────────────────────
 
@@ -156,12 +169,13 @@ namespace FireDrill.Platform.Mobile.Instructor
             var pixel = touch.position.ReadValue();
             var gui = new Vector2(pixel.x, Screen.height - pixel.y) / UiScale;
             bool onButton = drawnButtons.Any(b => b.rect.Contains(gui));
-            pressPixel = touch.press.isPressed && !onButton ? pixel : (Vector2?)null;
+            if (touch.press.wasPressedThisFrame) pressOnButton = onButton;
             if (!touch.press.wasReleasedThisFrame || keyboard != null) return;
             foreach (var (rect, action) in drawnButtons)
                 if (rect.Contains(gui)) { action(); return; }
-            // Everything outside a drawn button is the camera view: capture there.
-            if (Tracking && CaptureAllowed) Capture(pixel);
+            if (pressOnButton) return; // a finger that slid off a button is not a capture
+            // Everything outside a drawn button captures at the crosshair, never under the finger.
+            if (Tracking && CaptureAllowed) Capture(Crosshair);
         }
 
         bool CaptureAllowed => draft != null && stage != Stage.Start && keyboard == null && (stage == Stage.AnchorA || stage == Stage.AnchorB ||
@@ -242,6 +256,7 @@ namespace FireDrill.Platform.Mobile.Instructor
                 case Tool.Object: CaptureObject(b); break;
                 case Tool.Npc: CaptureNpc(b); break;
                 case Tool.Fire: CaptureFire(b); break;
+                case Tool.Start: CaptureStart(b); break;
                 case Tool.Check: CaptureCheck(b); break;
             }
         }
@@ -261,7 +276,8 @@ namespace FireDrill.Platform.Mobile.Instructor
 
         void CaptureB(Vector3 world)
         {
-            float? saved = newMap && draft.Zones.Count == 0 && draft.Anchors.BaselineM <= 0 ? (float?)null : draft.Anchors.BaselineM;
+            // No baseline yet (new map, or a draft interrupted before B): this B sets it. Zones cannot exist without one.
+            float? saved = draft.Anchors.BaselineM > 0 ? draft.Anchors.BaselineM : (float?)null;
             var r = TwoPointAlignment.Solve(new Vec3(worldA.x, worldA.y, worldA.z), new Vec3(world.x, world.y, world.z), saved, settings.Limits);
             switch (r.Status)
             {
@@ -295,6 +311,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             tool = t;
             zonePoints.Clear();
             edge = null;
+            doorClosed = false;
             edgeStep = objectStep = checkStep = 0;
             checkEdge = -1;
             checkErrors.Clear();
@@ -337,6 +354,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             {
                 case 0:
                     edge = new FloorEdge { Type = type, JambLeft = p };
+                    doorClosed = false;
                     edgeStep = 1;
                     WarnNearAnchors(p);
                     return;
@@ -353,10 +371,12 @@ namespace FireDrill.Platform.Mobile.Instructor
                     if (h < settings.minimumDoorHeight) { feedback = $"Top is only {h:F2} m above the floor. Aim at the lintel."; return; }
                     edge.TopY = p.Y;
                     edgeStep = 3;
+                    feedback = $"Doorway {DoorSize(edge)}. Compare with a tape; Undo last if it is off.";
                     return;
                 }
                 case 3:
                 {
+                    if (!doorClosed) { feedback = "Close the door first, then press \"Door is closed\"."; return; }
                     var dir = new Vector2(edge.JambRight.X - edge.JambLeft.X, edge.JambRight.Z - edge.JambLeft.Z);
                     float along = Vector2.Dot(new Vector2(p.X - edge.JambLeft.X, p.Z - edge.JambLeft.Z), dir.normalized);
                     if (p.Y < settings.handleMinHeight || p.Y > settings.handleMaxHeight ||
@@ -393,10 +413,16 @@ namespace FireDrill.Platform.Mobile.Instructor
             draft.Edges.Add(edge);
             Changed();
             edgeStep = 4; // review: from/to/handle side buttons
-            feedback = edge.From == "" || edge.To == "" || edge.From == edge.To
+            doorClosed = false;
+            feedback = (edge.From == "" || edge.To == "" || edge.From == edge.To
                 ? $"{edge.Id} saved, but the zones either side were not found. Pick them with the From/To buttons."
-                : $"{edge.Id}: {edge.From} <-> {edge.To}.";
+                : $"{edge.Id}: {edge.From} <-> {edge.To}.") + $" {DoorSize(edge)}.";
         }
+
+        /// <summary>Registered width (jamb to jamb on the floor) and height (floor to lintel) for a tape check.</summary>
+        static string DoorSize(FloorEdge e) =>
+            e.TopY == null ? $"{e.Width:F2} m wide"
+                           : $"{e.Width:F2} m wide x {e.TopY.Value - Math.Max(e.JambLeft.Y, e.JambRight.Y):F2} m high";
 
         void CycleEdgeZone(bool from)
         {
@@ -439,7 +465,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             feedback = $"Saved {id} at {pos.Y:F2} m in {draft.Objects[draft.Objects.Count - 1].Zone}.";
         }
 
-        IReadOnlyList<string> NpcIds => scenario?.Npcs?.Select(n => n.Id).ToList() ?? (IReadOnlyList<string>)Array.Empty<string>();
+        IReadOnlyList<string> NpcIds => scenario?.Npcs?.Select(n => n.Id).ToList() ?? (IReadOnlyList<string>)npcIdHints ?? Array.Empty<string>();
 
         string NextNpcId => NpcIds.Count > 0 ? NpcIds[npcIndex % NpcIds.Count] : NextId("npc_", draft.Npcs.Select(n => n.Id));
 
@@ -461,6 +487,32 @@ namespace FireDrill.Platform.Mobile.Instructor
             draft.Fire = new FloorFire { OriginZone = zone, Pos = new Vec3(p.X, 0, p.Z) };
             Changed();
             feedback = $"Fire starts in {zone}.";
+        }
+
+        /// <summary>Where the trainee starts: the spawn of the zone that contains it, the only spawn in the map.</summary>
+        void CaptureStart(Vec3 p)
+        {
+            string zone = FloorMapGeometry.ZoneAt(draft, p.X, p.Z);
+            if (zone == null) { feedback = "That point is outside every zone."; return; }
+            foreach (var z in draft.Zones) z.Spawn = z.Id == zone ? new Vec3(p.X, 0, p.Z) : (Vec3?)null;
+            Changed();
+            feedback = $"The trainee starts in {zone}.";
+        }
+
+        FloorZone StartZone => draft.Zones.FirstOrDefault(z => z.Spawn != null);
+
+        /// <summary>What training from this map will still need (SPEC_MOBILE 3 ③); shown, not enforced by Save.</summary>
+        string MissingForTraining()
+        {
+            var missing = new List<string>();
+            if (!draft.Zones.Any(z => z.Type == ZoneType.Exit)) missing.Add("exit zone");
+            if (string.IsNullOrEmpty(draft.Fire.OriginZone)) missing.Add("fire zone");
+            if (StartZone == null) missing.Add("start point");
+            if (!draft.Objects.Any(o => o.Kind == ObjectKind.Document)) missing.Add("document (errand)");
+            foreach (var id in NpcIds)
+                if (draft.Npcs.All(n => n.Id != id)) missing.Add(id);
+            if (!draft.Edges.Any(e => e.Type == EdgeType.Door)) missing.Add("a door");
+            return missing.Count == 0 ? "ready for training" : "still needed: " + string.Join(", ", missing);
         }
 
         // Registration check (SPEC_MOBILE 3 ②, 4.6): after the app was closed and realigned, tap where each
@@ -501,7 +553,10 @@ namespace FireDrill.Platform.Mobile.Instructor
             {
                 case Tool.Zone when zonePoints.Count > 0: zonePoints.RemoveAt(zonePoints.Count - 1); return;
                 case Tool.Zone when draft.Zones.Count > 0: draft.Zones.RemoveAt(draft.Zones.Count - 1); break;
-                case Tool.Edge when edgeStep is > 0 and < 4: edgeStep = 0; edge = null; return;
+                // One registration step back: waiting for the top → retake the second jamb, waiting for the handle → retake the top.
+                case Tool.Edge when edgeStep == 1: edgeStep = 0; edge = null; return;
+                case Tool.Edge when edgeStep is 2 or 3: edgeStep--; if (edgeStep == 2) edge.TopY = null; doorClosed = false; feedback = "Step undone."; return;
+                case Tool.Start when StartZone != null: StartZone.Spawn = null; break;
                 case Tool.Edge when draft.Edges.Count > 0: draft.Edges.RemoveAt(draft.Edges.Count - 1); edge = null; edgeStep = 0; break;
                 case Tool.Object when objectStep == 1: objectStep = 0; return;
                 case Tool.Object when draft.Objects.Count > 0: draft.Objects.RemoveAt(draft.Objects.Count - 1); break;
@@ -520,9 +575,16 @@ namespace FireDrill.Platform.Mobile.Instructor
                 current = saved;
                 draft = saved.Clone();
                 newMap = false;
-                feedback = $"Saved version {saved.Version}. Zone graph written. Close the app and realign to check it.";
+                feedback = $"Saved version {saved.Version}. Zone graph written. To check it: Menu, close the app, then Floor registration > Edit saved > Check doors.";
             }
             else feedback = "Not saved; the previous map is kept. Fix:\n" + FloorMapStore.IssueSummary(issues, 4);
+        }
+
+        /// <summary>Back to the app menu. Unsaved edits stay in the draft (Continue draft); the saved map is untouched.</summary>
+        void ToMenu()
+        {
+            if (draft != null && draft.Anchors.BaselineM > 0) store.SaveDraft(draft);
+            onMenu?.Invoke();
         }
 
         void Ask(string title, string text, Action<string> done)
@@ -611,14 +673,16 @@ namespace FireDrill.Platform.Mobile.Instructor
             return $"{reference} | {F(cam - lowest)} m above the lowest plane | up planes {count}";
         }
 
-        /// <summary>Live height of the point under the finger (or crosshair) for upper points.</summary>
+        /// <summary>Live height of the crosshair point for upper points, before it is captured.</summary>
         string LiveHeight()
         {
             var s = CurrentSurface;
             if (!aligned || (s != Surface.DoorPlane && s != Surface.UprightPlane)) return null;
-            var pixel = pressPixel ?? new Vector2(Screen.width, Screen.height) / 2;
-            if (!Resolve(pixel, out var world, out _)) return "Height: aim inside the plane";
-            return $"Height {ToBuilding(world).Y:F2} m above the A floor" + (pressPixel.HasValue ? " (finger)" : " (crosshair)");
+            if (!Resolve(Crosshair, out var world, out _)) return "Height: aim inside the plane";
+            float y = ToBuilding(world).Y;
+            if (tool == Tool.Edge && edgeStep == 2 && edge != null)
+                return $"Crosshair {y:F2} m above the A floor = door height {y - Math.Max(edge.JambLeft.Y, edge.JambRight.Y):F2} m";
+            return $"Crosshair {y:F2} m above the A floor";
         }
 
         string Prompt()
@@ -626,28 +690,30 @@ namespace FireDrill.Platform.Mobile.Instructor
             switch (stage)
             {
                 case Stage.Start: return "Floor registration";
-                case Stage.AnchorA: return newMap ? "A: tap a fixed floor corner (building structure, never furniture)" : "A: tap the registered A corner";
-                case Stage.AnchorB: return newMap ? $"B: another fixed floor corner, {settings.minBaseline:F0} m+ away (3 m recommended), away from doors" : "B: tap the registered B corner";
+                case Stage.AnchorA: return newMap ? "A: put + on a fixed floor corner (building structure, never furniture), tap" : "A: put + on the registered A corner, tap";
+                case Stage.AnchorB: return newMap ? $"B: + on another fixed floor corner, {settings.minBaseline:F0} m+ away (3 m recommended), away from doors" : "B: put + on the registered B corner, tap";
             }
+            // Every capture is at the + (crosshair); a tap anywhere outside the buttons takes it.
             switch (tool)
             {
-                case Tool.Zone: return $"Zone ({ZoneTypes[zoneType]}): tap floor corners in order, {zonePoints.Count} so far, then Finish";
+                case Tool.Zone: return $"Zone ({ZoneTypes[zoneType]}): + on each floor corner in order, tap; {zonePoints.Count} so far, then Finish";
                 case Tool.Edge:
                     return edgeStep switch
                     {
-                        0 => $"Doorway ({EdgeTypes[edgeType]}): tap the floor at one jamb",
-                        1 => "Tap the floor at the other jamb",
-                        2 => "Tap the top of the frame (lintel)",
-                        3 => "CLOSE THE DOOR, then tap the handle centre",
+                        0 => $"Doorway ({EdgeTypes[edgeType]}): + on the floor at one jamb, tap",
+                        1 => "+ on the floor at the other jamb, tap",
+                        2 => "+ on the top of the frame (lintel), tap. Watch the door height below",
+                        3 => doorClosed ? "+ on the handle centre (door closed), tap" : "CLOSE THE DOOR, then press \"Door is closed\"",
                         _ => $"{edge.Id}: check From/To, or tap the next doorway's first jamb",
                     };
-                case Tool.Object: return objectStep == 0 ? $"Object ({Kinds[kind]}): tap the floor right below it" : "Tap the object itself (height shown), or use Floor level";
-                case Tool.Npc: return $"NPC {NextNpcId}: tap the floor where it starts";
-                case Tool.Fire: return $"Fire: tap the floor where it starts (now {(string.IsNullOrEmpty(draft.Fire.OriginZone) ? "none" : draft.Fire.OriginZone)})";
+                case Tool.Object: return objectStep == 0 ? $"Object ({Kinds[kind]}): + on the floor right below it, tap" : "+ on the object itself (height shown), tap; or Floor level";
+                case Tool.Npc: return $"NPC {NextNpcId}: + on the floor where it starts, tap";
+                case Tool.Fire: return $"Fire: + on the floor where it starts, tap (now {(string.IsNullOrEmpty(draft.Fire.OriginZone) ? "none" : draft.Fire.OriginZone)})";
+                case Tool.Start: return $"Start: + on the floor where the trainee starts, tap (now {StartZone?.Id ?? "none"})";
                 case Tool.Check:
                     return CheckTarget == null ? "Check: pick a door that was not used for alignment"
-                        : $"Check {CheckTarget.Id}: tap the REAL {CheckPoints[checkStep]}";
-                default: return $"Map {draft.FloorMapId} draft: {draft.Zones.Count} zones, {draft.Edges.Count} doorways, {draft.Objects.Count} objects, {draft.Npcs.Count} NPCs";
+                        : $"Check {CheckTarget.Id}: + on the REAL {CheckPoints[checkStep]}, tap";
+                default: return $"Map {draft.FloorMapId}: {draft.Zones.Count} zones, {draft.Edges.Count} doorways, {draft.Objects.Count} objects, {draft.Npcs.Count} NPCs; {MissingForTraining()}";
             }
         }
 
@@ -670,26 +736,30 @@ namespace FireDrill.Platform.Mobile.Instructor
 
             if (Tracking && aligned) DrawMap(scale);
             if (Tracking && stage == Stage.AnchorB) ScreenDraw.Label(view, worldA, "A", scale);
-            if (Tracking && pressPixel.HasValue && CaptureAllowed && Resolve(pressPixel.Value, out var preview, out _))
-                ScreenDraw.Label(view, preview, "x", scale);
 
-            GUI.Box(new Rect(0, 0, w, 58), $"{ARSession.state} | {Prompt()}\n{feedback}");
-            float y = 60;
+            // The header grows with multi-line feedback (Save issues) but stops left of the button column; multi-line
+            // feedback replaces the prompt so the issues to fix stay visible.
+            bool longFeedback = feedback.Contains("\n");
+            var header = longFeedback ? $"{ARSession.state}\n{feedback}" : $"{ARSession.state} | {Prompt()}\n{feedback}";
+            float headerH = Mathf.Clamp(GUI.skin.box.CalcHeight(new GUIContent(header), w - 178), 58, 144);
+            GUI.Box(new Rect(0, 0, w - 178, headerH), header);
+            float y = headerH + 2;
             if (!string.IsNullOrEmpty(startError)) { GUI.Label(new Rect(8, y, w - 200, 40), startError); y += 40; }
-            if (Tracking && stage != Stage.Start) { GUI.Label(new Rect(8, y, w - 200, 22), HeightReadout()); y += 22; }
+            if (Tracking && stage != Stage.Start) { GUI.Label(new Rect(140, y, w - 320, 22), HeightReadout()); y += 22; }
             var live = LiveHeight();
-            if (live != null) GUI.Label(new Rect(8, y, w - 200, 22), live);
-            if (Tracking && CaptureAllowed) GUI.Label(new Rect(w / 2 - 6, h / 2 - 10, 20, 24), "+");
+            if (live != null) { GUI.Label(new Rect(140, y, w - 320, 22), live); y += 22; }
+            if (Tracking && CaptureAllowed) DrawCrosshair(w, h);
 
-            // Buttons sit in two narrow side columns; the centre and bottom of the view stay tappable.
-            var right = new Column(w - 172, 64, 166, 46);
-            var left = new Column(4, 150, 130, 38);
+            // Buttons sit in two narrow side columns; the crosshair and the bottom of the view stay clear.
+            var right = new Column(w - 172, 64, 166, 38); // up to 8 buttons (Edit menu) within 400 GUI units
+            var left = new Column(4, Mathf.Max(150, headerH + 4), 130, 34);
             switch (stage)
             {
                 case Stage.Start:
                     Button(right.Next(), "New map", BeginNew);
                     if (current != null) Button(right.Next(), $"Edit saved v{current.Version}", () => BeginEdit(current, $"Saved v{current.Version}"));
                     if (savedDraft != null) Button(right.Next(), "Continue draft", () => BeginEdit(savedDraft, "Draft"));
+                    if (onMenu != null) Button(right.Next(), "Menu", onMenu);
                     break;
                 case Stage.AnchorA:
                 case Stage.AnchorB:
@@ -727,6 +797,7 @@ namespace FireDrill.Platform.Mobile.Instructor
                 Button(right.Next(), "Objects", () => SetTool(Tool.Object));
                 Button(right.Next(), "NPC starts", () => SetTool(Tool.Npc));
                 Button(right.Next(), "Fire zone", () => SetTool(Tool.Fire));
+                Button(right.Next(), "Start point", () => SetTool(Tool.Start));
                 Button(right.Next(), "Save (check + replace)", Save);
                 Button(left.Next(), "Check doors", () => SetTool(Tool.Check));
                 Button(left.Next(), "Photo A", () => StartCoroutine(Photo(true)));
@@ -734,6 +805,7 @@ namespace FireDrill.Platform.Mobile.Instructor
                 Button(left.Next(), "Note A", () => NoteAnchor(true));
                 Button(left.Next(), "Note B", () => NoteAnchor(false));
                 Button(left.Next(), $"Id {draft.BuildingId}", RenameBuilding);
+                if (onMenu != null) Button(right.Next(), "Menu (draft kept)", ToMenu);
                 return;
             }
             Button(right.Next(), "Capture at crosshair", () => Capture(new Vector2(Screen.width, Screen.height) / 2));
@@ -749,6 +821,12 @@ namespace FireDrill.Platform.Mobile.Instructor
                 case Tool.Edge:
                     if (edgeStep == 0 || edgeStep == 4) Button(left.Next(), $"Type {EdgeTypes[edgeType]}", () => edgeType = (edgeType + 1) % EdgeTypes.Length);
                     if (edgeStep == 0 || edgeStep == 4) Button(left.Next(), doorOpen ? "Starts open" : "Starts closed", () => doorOpen = !doorOpen);
+                    if (edgeStep == 3)
+                        Button(right.Next(), doorClosed ? "Door is closed: OK" : "Door is closed", () =>
+                        {
+                            doorClosed = true;
+                            feedback = "";
+                        });
                     if (edgeStep == 4)
                     {
                         Button(right.Next(), $"From {(edge.From == "" ? "?" : edge.From)}", () => CycleEdgeZone(true));
@@ -820,9 +898,24 @@ namespace FireDrill.Platform.Mobile.Instructor
             }
             foreach (var o in draft.Objects) ScreenDraw.Label(view, ToWorld(o.Pos), o.Movable ? "o" : "O", scale);
             foreach (var n in draft.Npcs) ScreenDraw.Label(view, ToWorld(n.Pos), "N", scale);
+            if (StartZone != null) ScreenDraw.Label(view, ToWorld(StartZone.Spawn.Value), "S", scale);
             if (draft.Fire.Pos != null) ScreenDraw.Label(view, ToWorld(draft.Fire.Pos.Value), "F", scale);
             if (tool == Tool.Object && objectStep == 1) ScreenDraw.Label(view, ToWorld(objectFloor), "v", scale);
             if (tool == Tool.Check && CheckTarget != null) ScreenDraw.Label(view, ToWorld(SavedPoint(CheckTarget, CheckPoints[checkStep])), "?", scale);
+        }
+
+        /// <summary>Yellow cross at the screen centre (GUI units): every capture is taken here.</summary>
+        static void DrawCrosshair(float w, float h)
+        {
+            const float arm = 18f, thick = 2f;
+            var old = GUI.color;
+            GUI.color = Color.black;
+            GUI.DrawTexture(new Rect(w / 2 - arm - 1, h / 2 - thick / 2 - 1, arm * 2 + 2, thick + 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(w / 2 - thick / 2 - 1, h / 2 - arm - 1, thick + 2, arm * 2 + 2), Texture2D.whiteTexture);
+            GUI.color = Color.yellow;
+            GUI.DrawTexture(new Rect(w / 2 - arm, h / 2 - thick / 2, arm * 2, thick), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(w / 2 - thick / 2, h / 2 - arm, thick, arm * 2), Texture2D.whiteTexture);
+            GUI.color = old;
         }
 
         struct Column

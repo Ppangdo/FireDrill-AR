@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using FireDrill.Core;
+using FireDrill.Platform.Mobile.Instructor;
 using FireDrill.Runtime;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
 using UnityEditor.XR.Management;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -21,7 +23,8 @@ namespace FireDrill.Platform.Mobile.Editor
     /// Unity -batchmode -quit -projectPath unity -buildTarget Android -executeMethod FireDrill.Platform.Mobile.Editor.Build.Mobile
     /// → unity/Builds/Mobile/FireDrill.apk (com.firedrill.mobile; the alignment probe is com.firedrill.mobile.floorprobe).
     /// Applies the ARCore loader, a copy of the URP renderer with the AR background feature, IL2CPP/ARM64,
-    /// landscape and app_config.platform = "mobile" for this build only, and restores everything on success or failure.</summary>
+    /// landscape and app_config.platform = "mobile" for this build only, and restores everything on success or failure.
+    /// Scene 0 is a start menu made here (MobileLauncher: training or instructor floor registration), scene 1 Bootstrap.</summary>
     public static class Build
     {
         public const string ApplicationId = "com.firedrill.mobile";
@@ -87,10 +90,11 @@ namespace FireDrill.Platform.Mobile.Editor
                 PlayerSettings.SetGraphicsAPIs(target, new[] { GraphicsDeviceType.OpenGLES3 });
                 PackConfig();
                 AssetDatabase.Refresh();
+                var launcher = CreateLauncherScene(folder);
 
                 report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
                 {
-                    scenes = new[] { ScenePath }, target = target, locationPathName = OutputPath, options = BuildOptions.None,
+                    scenes = new[] { launcher, ScenePath }, target = target, locationPathName = OutputPath, options = BuildOptions.None,
                 });
                 Debug.Log($"[FireDrill] mobile build {report.summary.result} → {report.summary.outputPath} " +
                           $"({report.summary.totalSize / (1024 * 1024)} MB, {report.summary.totalErrors} errors)");
@@ -124,6 +128,19 @@ namespace FireDrill.Platform.Mobile.Editor
                 throw new BuildFailedException("render pipeline not restored to " + graphics);
             if (report == null || report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException("mobile build failed: " + (report?.summary.result.ToString() ?? "no report"));
+        }
+
+        /// <summary>The start menu scene (index <see cref="MobileLauncher.MenuScene"/>): one object with MobileLauncher.
+        /// Bootstrap.unity follows at <see cref="MobileLauncher.TrainingScene"/>.</summary>
+        private static string CreateLauncherScene(string folder)
+        {
+            if (MobileLauncher.MenuScene != 0 || MobileLauncher.TrainingScene != 1)
+                throw new BuildFailedException("MobileLauncher scene indices must be menu 0, training 1");
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            new GameObject("Mobile launcher").AddComponent<MobileLauncher>();
+            var path = folder + "/Launcher.unity";
+            if (!EditorSceneManager.SaveScene(scene, path)) throw new BuildFailedException("could not save " + path);
+            return path;
         }
 
         private static RenderPipelineAsset LoadPipeline(string path) =>

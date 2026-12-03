@@ -29,9 +29,7 @@ namespace FireDrill.Platform.Mobile.Instructor.Editor
         /// <summary>Settings from both config files; throws when a value is missing so no number is guessed.</summary>
         public static InstructorSettings LoadSettings()
         {
-            var settings = new InstructorSettings();
-            JsonUtility.FromJsonOverwrite(File.ReadAllText(ProbeConfig), settings);
-            JsonUtility.FromJsonOverwrite(File.ReadAllText(EditorConfig), settings);
+            var settings = InstructorSettings.FromJson(File.ReadAllText(ProbeConfig), File.ReadAllText(EditorConfig));
             var problem = settings.Problem();
             if (problem != null) throw new BuildFailedException(problem);
             return settings;

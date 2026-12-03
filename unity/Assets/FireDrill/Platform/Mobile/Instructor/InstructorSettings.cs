@@ -26,6 +26,16 @@ namespace FireDrill.Platform.Mobile.Instructor
 
         public AlignmentLimits Limits => new AlignmentLimits(minBaseline, distanceTolerance);
 
+        /// <summary>Both config files' text (build script: Assets/FireDrill/Config, phone: the unpacked config folder).
+        /// Call <see cref="Problem"/> afterwards: no number is guessed when a file lacks one.</summary>
+        public static InstructorSettings FromJson(string probeJson, string editorJson)
+        {
+            var settings = new InstructorSettings();
+            UnityEngine.JsonUtility.FromJsonOverwrite(probeJson, settings);
+            UnityEngine.JsonUtility.FromJsonOverwrite(editorJson, settings);
+            return settings;
+        }
+
         /// <summary>Returns an error message for a missing or inconsistent value, or null.</summary>
         public string Problem()
         {
