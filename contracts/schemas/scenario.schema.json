@@ -9,6 +9,15 @@
     "schema_version": {"const": 1},
     "id": {"type": "string", "pattern": "^s_[a-z0-9_]+$"},
     "building_id": {"type": "string"},
+    "title": {"type": "string", "minLength": 1, "description": "v2 (INTERFACES I3), optional: Korean display name"},
+    "lighting": {
+      "type": "object", "required": ["mode"], "additionalProperties": false,
+      "description": "v2 (INTERFACES I3), optional. Missing: the phone uses its night.* settings",
+      "properties": {
+        "mode": {"enum": ["day", "night"]},
+        "camera_brightness": {"type": "number", "minimum": 0, "description": "camera image brightness factor (L4 4.7)"}
+      }
+    },
     "player_spawn": {
       "type": "object", "required": ["pos", "yaw"], "additionalProperties": false,
       "properties": {"pos": {"$ref": "#/$defs/vec3"}, "yaw": {"type": "number"}}

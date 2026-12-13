@@ -70,3 +70,79 @@ def test_log_v1_events_still_pass():
 ])
 def test_log_v2_fields_rejected(type_, data):
     bad(validator("log_event"), event(type_, data))
+
+
+# ---- I3, I4 map_bundle, map_issue ---------------------------------------------
+
+import sys  # noqa: E402
+
+from referencing import Registry, Resource  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "contracts" / "tools"))
+import ref_floor_map  # noqa: E402
+
+CONFIG = ROOT / "unity" / "Assets" / "FireDrill" / "Config"
+EXAMPLES = ROOT / "contracts" / "examples"
+
+
+def load(p: Path):
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def linked_validator(name: str) -> Draft202012Validator:
+    """Validator that resolves $ref to the other files in contracts/schemas."""
+    registry = Registry().with_resources(
+        (p.name, Resource.from_contents(load(p))) for p in SCHEMAS.glob("*.schema.json"))
+    schema = load(SCHEMAS / f"{name}.schema.json")
+    Draft202012Validator.check_schema(schema)
+    return Draft202012Validator(schema, registry=registry)
+
+
+def bundle() -> dict:
+    scenario = load(CONFIG / "scenario.json")
+    scenario.update(title="낮 화재 (실습실)", lighting={"mode": "night", "camera_brightness": 0.4})
+    return {"schema_version": 1, "name": "본관 3층", "floor_map": load(EXAMPLES / "floor_map.demo_3f.json"),
+            "scenarios": [scenario], "files": ["a.jpg", "b.png"],
+            "editor_state": {"draft": {}, "anchor_corners": {"A": "c_1", "B": "c_7"}}}
+
+
+def test_map_bundle_upload_and_download():
+    v = linked_validator("map_bundle")
+    up = bundle()
+    ok(v, up)
+    down = dict(up, zone_graph=ref_floor_map.to_zone_graph(up["floor_map"]),
+                buttons=[{"button_id": "btn_ext1", "target_id": "o_ext_1", "label": "소화기1"},
+                         {"button_id": "btn_door_lab", "target_id": "e_lab_corr", "label": "실습실 문"}])
+    ok(v, down)
+
+
+@pytest.mark.parametrize("change", [
+    lambda b: b.update(scenarios=[]),
+    lambda b: b.update(scenarios=b["scenarios"] * 2),            # X1: exactly one
+    lambda b: b.update(files=["a.gif"]),
+    lambda b: b["scenarios"][0].update(lighting={"mode": "dusk"}),
+    lambda b: b.update(buttons=[{"button_id": "ext1", "target_id": "o_ext_1", "label": "x"}]),
+    lambda b: b.update(buttons=[{"button_id": "btn_a", "target_id": "o_ext_1", "label": "x" * 21}]),
+    lambda b: b["editor_state"].update(anchor_corners={"A": "c_1", "B": "z_2"}),
+    lambda b: b["floor_map"]["anchors"].pop("B"),
+])
+def test_map_bundle_rejects(change):
+    b = bundle()
+    change(b)
+    bad(linked_validator("map_bundle"), b)
+
+
+def test_map_issue():
+    v = validator("map_issue")
+    ok(v, {"path": "$.floor_map.edges[3].to", "code": "edge_same_zone", "level": "error",
+           "message_ko": "문 양쪽이 같은 구역입니다", "target": "e_lab_corr"})
+    ok(v, {"path": "$.files[2]", "code": "file_unlisted", "level": "warn", "message_ko": "목록에 없는 파일", "target": None})
+    bad(v, {"path": "$", "code": "no_such_code", "level": "error", "message_ko": "x", "target": None})
+    bad(v, {"path": "$", "code": "no_exit", "level": "info", "message_ko": "x", "target": None})
+    bad(v, {"path": "$", "code": "no_exit", "level": "error", "message_ko": "x"})  # target is always present
+
+
+def test_map_issue_codes_listed_in_readme():
+    readme = (ROOT / "contracts" / "README.md").read_text(encoding="utf-8")
+    for code in validator("map_issue").schema["properties"]["code"]["enum"]:
+        assert f"`{code}`" in readme, code
