@@ -1,13 +1,17 @@
 """Server contract (명세서 14.6). Field names match the C# DTOs in FireDrill.Core.Contracts.
 
-Every request/response body carries schema_version = 1.
+Every request/response body carries schema_version = 1 (v2 POST /sessions: 2).
+
+v2 (docs/v2/INTERFACES.md v1.1, stage 0): models for I5, I6, I11, I12 are shapes only.
+New fields on existing models are optional so v1 (PC demo) requests and messages are unchanged.
+I3/I4/I10 bodies are JSON Schemas in contracts/schemas/ (map_bundle, map_issue, report_*).
 """
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SchemaVersion = Literal[1]
 Outcome = Literal["escaped", "rescued", "failed", "timeout", "aborted"]
@@ -21,6 +25,22 @@ EventType = Literal[
     "TOWEL_WET", "TOWEL_EQUIP", "EXTINGUISH", "ELEVATOR_CALL", "WINDOW_SIGNAL",
     "NPC_INTERACT", "CROWD_FOLLOW", "BODY_STAGE", "ABORT",
 ]
+
+# ---- v2 shared values (INTERFACES) -------------------------------------------
+PressIdPattern = r"^p_"
+# I12 / D6: accepted on input, then stored without spaces and leading zeros as "2-3-7".
+PARTICIPANT_CODE_INPUT = r"^\s*\d{1,2}\s*-\s*\d{1,2}\s*-\s*\d{1,2}\s*$"
+PARTICIPANT_CODE = r"^\d{1,2}-\d{1,2}-\d{1,2}$"
+PressReason = Literal["unpaired", "no_active_run", "debounced", "device_offline", "too_old", "ambiguous"]
+AckResult = Literal["applied", "ignored", "rejected"]
+# I6 ignored reasons (L4). rejected reasons are IntentResult.Reason (I14, L5).
+AckIgnoredReason = Literal["not_training", "paused", "other_run", "unknown_target"]
+AckRejectedReason = Literal["not_training", "paused", "duplicate", "unknown_target", "wrong_target", "already_done",
+                            "no_towel", "hold_too_short", "too_far", "extinguisher_empty"]
+Phase = Literal["align", "student", "put_on", "lens_fit", "standing", "door_check", "briefing", "training",
+                "abort_confirm", "tracking_hold", "end"]
+RunState = Literal["active", "finished", "cancelled", "closed"]
+ClosedBy = Literal["stale", "replaced", "staff"]
 
 
 class Strict(BaseModel):
@@ -115,9 +135,24 @@ class CreateSessionRequest(Strict):
     device_id: str
 
 
+class CreateSessionRequestV2(Strict):
+    """I12 v2 (phone). device_id must be the token's device."""
+    schema_version: Literal[2]
+    floor_map_id: str = Field(pattern=r"^fm_")
+    floor_map_version: int = Field(ge=1)
+    participant_code: str = Field(max_length=16, pattern=PARTICIPANT_CODE_INPUT)
+    device_id: str
+
+
+# POST /sessions accepts both: v1 (building_id, PC demo) and v2 (schema_version 2).
+CreateSessionBody = CreateSessionRequestV2 | CreateSessionRequest
+
+
 class CreateSessionResponse(Strict):
     schema_version: SchemaVersion = 1
     session_id: UUID
+    participant_code: str | None = Field(default=None, pattern=PARTICIPANT_CODE,
+                                         description="v2 only: normalized participant code")
 
 
 class CreateRunRequest(Strict):
@@ -129,6 +164,12 @@ class CreateRunRequest(Strict):
 class CreateRunResponse(Strict):
     schema_version: SchemaVersion = 1
     run_id: UUID
+
+
+class CancelRunRequest(Strict):
+    """I12 POST /runs/{rid}/cancel: only before RUN_START, else 409 run_not_cancellable."""
+    schema_version: SchemaVersion = 1
+    reason: str
 
 
 class PostEventsRequest(Strict):
@@ -172,12 +213,160 @@ class NpcReactResponse(NpcReaction):
 
 
 class ErrorBody(Strict):
-    code: Literal["bad_token", "not_found", "invalid", "llm_timeout", "llm_error"]
+    code: Literal["bad_token", "not_found", "invalid", "llm_timeout", "llm_error",
+                  # v2 (INTERFACES common rules)
+                  "map_busy", "map_invalid", "too_large", "unknown_button", "unknown_target",
+                  "run_not_cancellable", "run_not_active"]
     message: str
 
 
 class ErrorResponse(Strict):
     error: ErrorBody
+
+
+class MapIssue(Strict):
+    """contracts/schemas/map_issue.schema.json (I3). code list: contracts/README.md."""
+    path: str
+    code: Literal["edge_same_zone", "edge_side_missing", "no_exit", "anchor_near_door",
+                  "zone_unreachable", "no_exit_path", "edge_far_from_zones", "zone_overlap", "zone_type_unknown",
+                  "door_handle_missing", "baseline_short", "spawn_outside",
+                  "bundle_floor_mismatch", "file_missing", "file_unlisted", "schema_invalid"]
+    level: Literal["error", "warn"]
+    message_ko: str
+    target: str | None = Field(pattern=r"^(z_|e_|o_|npc_|c_)")
+
+
+class MapInvalidResponse(ErrorResponse):
+    """422 map_invalid (POST /maps)."""
+    issues: list[MapIssue]
+
+
+class MapBusy(Strict):
+    run_id: str
+    device_id: str
+    participant_code: str
+    started_at: str
+
+
+class MapBusyResponse(ErrorResponse):
+    """409 map_busy (POST /sessions/{sid}/runs)."""
+    busy: MapBusy
+
+
+# ---- I3, I4 map API (bundle bodies: contracts/schemas/map_bundle.schema.json) --
+
+class MapValidateResponse(Strict):
+    schema_version: SchemaVersion = 1
+    ok: bool
+    issues: list[MapIssue]
+
+
+class MapSaveResponse(Strict):
+    schema_version: SchemaVersion = 1
+    floor_map_id: str = Field(pattern=r"^fm_")
+    version: int = Field(ge=1)
+
+
+class MapListItem(Strict):
+    floor_map_id: str = Field(pattern=r"^fm_")
+    building_id: str
+    name: str
+    latest_version: int = Field(ge=1)
+    updated_at: str
+
+
+class MapListResponse(Strict):
+    schema_version: SchemaVersion = 1
+    server_time: str
+    maps: list[MapListItem]
+
+
+class MapVersionItem(Strict):
+    version: int = Field(ge=1)
+    created_at: str
+    device: str
+    scenario_ids: list[str]
+
+
+class MapVersionsResponse(Strict):
+    schema_version: SchemaVersion = 1
+    server_time: str
+    versions: list[MapVersionItem]
+
+
+# ---- I5 buttons (bodies also in contracts/schemas/button_*.schema.json) --------
+
+class ButtonPressRequest(Strict):
+    schema_version: SchemaVersion = 1
+    boot: int = Field(ge=1)
+    seq: int = Field(ge=1)
+    held_ms: int = Field(ge=0)
+    age_ms: int | None = Field(default=None, ge=0)
+    prev_rtt_ms: int | None = Field(default=None, ge=0)
+    battery_pct: int | None = Field(ge=0, le=100)
+    fw: str = Field(max_length=32)
+
+
+class ButtonPressResponse(Strict):
+    schema_version: SchemaVersion = 1
+    accepted: bool
+    routed: bool
+    press_id: str = Field(pattern=PressIdPattern)
+    reason: PressReason | None = Field(default=None, description="only when routed is false")
+
+    @model_validator(mode="after")
+    def _reason_iff_not_routed(self):
+        if self.routed == (self.reason is not None):
+            raise ValueError("reason is set exactly when routed is false")
+        return self
+
+
+class ButtonHeartbeatRequest(Strict):
+    schema_version: SchemaVersion = 1
+    boot: int = Field(ge=1)
+    uptime_s: int = Field(ge=0)
+    battery_pct: int | None = Field(ge=0, le=100)
+    rssi: int | None
+    fw: str = Field(max_length=32)
+
+
+class ButtonHeartbeatResponse(Strict):
+    schema_version: SchemaVersion = 1
+    ok: bool
+    heartbeat_s: float = Field(gt=0)
+    stay_awake: bool
+
+
+# ---- I11 staff commands (shapes INTERFACES fixes) ------------------------------
+
+class StaffPressRequest(Strict):
+    """POST /staff/press: a stand-in press, routed like I5 with source staff and held_s null."""
+    schema_version: SchemaVersion = 1
+    floor_map_id: str = Field(pattern=r"^fm_")
+    target_id: str = Field(pattern=r"^(o_|e_)")
+
+
+class StaffPressResponse(Strict):
+    schema_version: SchemaVersion = 1
+    server_time: str
+    routed: bool
+    press_id: str = Field(pattern=PressIdPattern)
+    reason: PressReason | None = None
+
+
+class ButtonPairRequest(Strict):
+    """PUT /maps/{fm}/buttons/{button_id}"""
+    schema_version: SchemaVersion = 1
+    target_id: str = Field(pattern=r"^(o_|e_)")
+    label: str = Field(min_length=1, max_length=20)
+
+
+class CloseRunResponse(Strict):
+    """POST /staff/runs/{rid}/close. 404 not_found, 409 run_not_active."""
+    schema_version: SchemaVersion = 1
+    ok: bool
+    run_id: str
+    closed_by: ClosedBy
 
 
 # ---- WebSocket /ws/device/{device_id}?token=... ----------------------------
@@ -190,11 +379,42 @@ class WsStatus(Strict):
     zone: str | None
     fed: float
     stage: int = Field(ge=0, le=4)
+    phase: Phase | None = Field(default=None, description="v2 (I12), optional")
 
 
 class WsAbort(Strict):
     type: Literal["abort"] = "abort"
     by: Literal["staff", "system"]
+    reason: Literal["staff_request", "network"] | None = Field(default=None, description="v2 (I12), optional")
+
+
+class WsObjectUsed(Strict):
+    """I6 server -> phone. held_s: held_ms / 1000 for a button, null for staff (hold already satisfied)."""
+    type: Literal["object_used"] = "object_used"
+    run_id: str
+    press_id: str = Field(pattern=PressIdPattern)
+    target_id: str = Field(pattern=r"^(o_|e_)")
+    source: Literal["button", "staff"]
+    held_s: float | None = Field(ge=0)
+    server_time: str
+
+
+class WsObjectUsedAck(Strict):
+    """I6 phone -> server, sent after the engine handled the intent (I14 IntentHandled).
+    applied: no reason. ignored: AckIgnoredReason (L4). rejected: AckRejectedReason (L5)."""
+    type: Literal["object_used_ack"] = "object_used_ack"
+    press_id: str = Field(pattern=PressIdPattern)
+    result: AckResult
+    reason: str | None = None
+    t: float | None = Field(description="run time it was handled at; null outside a run")
+
+    @model_validator(mode="after")
+    def _reason_matches_result(self):
+        allowed = {"applied": (None,), "ignored": get_args(AckIgnoredReason),
+                   "rejected": get_args(AckRejectedReason)}[self.result]
+        if self.reason not in allowed:
+            raise ValueError(f"reason {self.reason!r} is not allowed for result {self.result!r}")
+        return self
 
 
 class WsPing(Strict):

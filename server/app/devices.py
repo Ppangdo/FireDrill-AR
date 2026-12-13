@@ -53,7 +53,7 @@ class DeviceHub:
         conn = self.conns.get(device_id)
         if conn is None:
             return False
-        await conn.send(WsAbort(by=by).model_dump())
+        await conn.send(WsAbort(by=by).model_dump(exclude_none=True))  # v1 message unchanged
         return True
 
     async def ping_loop(self, conn: DeviceConn, interval_s: float) -> None:
