@@ -146,3 +146,37 @@ def test_map_issue_codes_listed_in_readme():
     readme = (ROOT / "contracts" / "README.md").read_text(encoding="utf-8")
     for code in validator("map_issue").schema["properties"]["code"]["enum"]:
         assert f"`{code}`" in readme, code
+
+
+# ---- I5 button_press, button_heartbeat ----------------------------------------
+
+def sub(name: str, ref: str) -> Draft202012Validator:
+    """Validator for $defs/<ref> of a schema file."""
+    schema = load(SCHEMAS / f"{name}.schema.json")
+    return Draft202012Validator({**schema["$defs"][ref], "$defs": schema["$defs"]})
+
+
+def test_button_press():
+    v = validator("button_press")
+    ok(v, {"schema_version": 1, "boot": 42, "seq": 7, "held_ms": 640, "age_ms": 35, "prev_rtt_ms": 48,
+           "battery_pct": 83, "fw": "fdbtn-1.0.0+a1b2c3d"})                       # L3 5.1 example
+    ok(v, {"schema_version": 1, "boot": 1, "seq": 1, "held_ms": 0, "battery_pct": None, "fw": "x"})
+    bad(v, {"schema_version": 1, "boot": 0, "seq": 1, "held_ms": 0, "battery_pct": 1, "fw": "x"})
+    bad(v, {"schema_version": 1, "boot_id": "a", "seq": 1, "held_ms": 0, "battery_pct": 1, "fw": "x"})
+    bad(v, {"schema_version": 1, "boot": 1, "seq": 1, "held_ms": 0, "battery_pct": 1, "fw": "x", "press_id": "p_1"})
+    r = sub("button_press", "response")
+    ok(r, {"schema_version": 1, "accepted": True, "routed": True, "press_id": "p_1"})
+    for reason in ["unpaired", "no_active_run", "debounced", "device_offline", "too_old", "ambiguous"]:
+        ok(r, {"schema_version": 1, "accepted": True, "routed": False, "press_id": "p_2", "reason": reason})
+    bad(r, {"schema_version": 1, "accepted": True, "routed": False, "press_id": "p_2"})
+    bad(r, {"schema_version": 1, "accepted": True, "routed": True, "press_id": "p_2", "reason": "too_old"})
+
+
+def test_button_heartbeat():
+    v = validator("button_heartbeat")
+    ok(v, {"schema_version": 1, "boot": 42, "uptime_s": 3600, "battery_pct": 83, "rssi": -58,
+           "fw": "fdbtn-1.0.0+a1b2c3d"})                                            # L3 5.2 example
+    bad(v, {"schema_version": 1, "boot": 42, "uptime_s": 3600, "battery_mv": 3900, "rssi": -58, "fw": "x"})
+    r = sub("button_heartbeat", "response")
+    ok(r, {"schema_version": 1, "ok": True, "heartbeat_s": 30, "stay_awake": False})
+    bad(r, {"schema_version": 1, "ok": True, "heartbeat_s": 30})
