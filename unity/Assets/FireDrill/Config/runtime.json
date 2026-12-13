@@ -172,11 +172,13 @@
     "ws_ping_timeout_s": 5,
     "ws_reconnect_s": 2,
     "report_timeout_s": 10,
-    "npc_timeout_s": 3
+    "npc_timeout_s": 3,
+    "lost_abort_s": 30
   },
   "items": {
     "bag_slots": 2,
-    "extinguisher_capacity_s": 15
+    "extinguisher_capacity_s": 15,
+    "spray_from_any_slot": false
   },
   "effects": {
     "smoke_cue_d": 0.05,
@@ -330,5 +332,20 @@
     "name_tag_size": 0.08,
     "arrive_m": 0.1,
     "replan_s": 0.5
+  },
+  "tracking": {
+    "lost_grace_s": 3
+  },
+  "interact": {
+    "button_handle_min_hold_s": 0.5
+  },
+  "doors": {
+    "open_by": "toggle",
+    "crossing": {
+      "width_margin_m": 0.15,
+      "rearm_distance_m": 1.0,
+      "max_step_m": 0.5,
+      "max_speed_mps": 3.0
+    }
   }
 }
