@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "identifier": "scan_min",
+  "rooms": [
+    {
+      "identifier": "room_a",
+      "story": 0,
+      "sections": [{"label": "Classroom"}],
+      "floors": [{"identifier": "floor_a", "confidence": "high", "transform": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1], "dimensions": [4,0.1,4], "polygonCorners": [[-2,0,-2],[2,0,-2],[2,0,2],[-2,0,2]]}],
+      "walls": [], "doors": [], "openings": []
+    },
+    {
+      "identifier": "room_b",
+      "story": 0,
+      "sections": [{"label": "Hallway"}],
+      "floors": [{"identifier": "floor_b", "confidence": "high", "transform": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1], "dimensions": [2,0.1,8], "polygonCorners": [[3,0,-4],[5,0,-4],[5,0,4],[3,0,4]]}],
+      "walls": [], "doors": [], "openings": []
+    }
+  ],
+  "walls": [], "doors": [], "openings": [], "floors": [], "objects": []
+}

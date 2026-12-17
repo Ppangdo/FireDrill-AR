@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "identifier": "scan_1208like",
+  "rooms": [
+    {"identifier":"room_class","story":0,"sections":[],"floors":[{"identifier":"floor_class","confidence":"high","transform":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],"dimensions":[4,0.1,4],"polygonCorners":[[-2,0,-2],[2,0,-2],[2,0,2],[-2,0,2]]}],"walls":[],"doors":[{"identifier":"door_shared","confidence":"high","category":{"door":{"isOpen":false}},"transform":[1,0,0,3,0,1,0,0,0,0,1,0,0,0,0,1],"dimensions":[0.9,2,0.1]}],"openings":[{"identifier":"opening_shared","confidence":"high","transform":[1,0,0,3,0,1,0,0,0,0,1,0,0,0,0,1],"dimensions":[0.9,2,0.1]}]},
+    {"identifier":"room_hall","story":0,"sections":[],"floors":[{"identifier":"floor_hall","confidence":"high","transform":[1,0,0,5,0,1,0,0,0,0,1,0,0,0,0,1],"dimensions":[2,0.1,8],"polygonCorners":[[4,0,-4],[6,0,-4],[6,0,4],[4,0,4]]}],"walls":[],"doors":[],"openings":[]}
+  ],
+  "walls": [], "doors": [], "openings": [], "floors": [], "objects": []
+}
