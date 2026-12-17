@@ -4,6 +4,9 @@
 # D가 낸 계약 PR은 다른 담당이 본다.
 # GitHub 저장소 설정에서 v2/main 보호 규칙의 "Require review from Code Owners"를 켜야 강제된다.
 
+# v2 명세 전체: 조장(Ppangdo)과 계약 담당 D. 아래에 더 좁은 줄이 있으면 그 줄이 우선한다.
+/docs/v2/                                               @Ppangdo @lsj-source
+
 # 경계 문서와 계약 파일: 계약 담당 D
 /docs/v2/INTERFACES.md                                  @lsj-source @Ppangdo
 /contracts/schemas/                                     @lsj-source @Ppangdo
