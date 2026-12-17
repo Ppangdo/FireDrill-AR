@@ -552,3 +552,11 @@ def test_v1_device_status_has_no_v2_fields():
     assert "phase" not in hub.snapshot(["pc-01"])[0]["status"]
     st.status = st.status.model_copy(update={"phase": "training"})
     assert hub.snapshot(["pc-01"])[0]["status"]["phase"] == "training"
+
+
+def test_v1_staff_devices_response_has_no_v2_fields(client):
+    body = client.get("/staff/devices", headers=H).json()
+    assert set(body) == {"schema_version", "devices"}
+    assert body["devices"]
+    for device in body["devices"]:
+        assert set(device) == {"device_id", "connected", "status", "status_age_s"}

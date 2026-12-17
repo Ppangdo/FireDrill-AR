@@ -295,6 +295,36 @@ class MapVersionsResponse(Strict):
     versions: list[MapVersionItem]
 
 
+class AuthoringSettings(Strict):
+    """Key groups scan.*, editor.*, alignment.*, maps.*. The keys inside a group belong to L1/L2."""
+    scan: dict[str, Any]
+    editor: dict[str, Any]
+    alignment: dict[str, Any]
+    maps: dict[str, Any]
+
+
+class MapAuthoringKitResponse(Strict):
+    """GET /maps/authoring-kit (I3)."""
+    schema_version: SchemaVersion = 1
+    server_time: str
+    scenario_template: dict[str, Any]
+    settings: AuthoringSettings
+
+
+class MapButtonPair(Strict):
+    button_id: str = Field(pattern=r"^btn_[a-z0-9_]+$")
+    target_id: str = Field(pattern=r"^(o_|e_)")
+    label: str = Field(min_length=1, max_length=20)
+    updated_at: str
+
+
+class MapButtonsResponse(Strict):
+    """GET /maps/{fm}/buttons (I4, I11; fields: L2 5.1)."""
+    schema_version: SchemaVersion = 1
+    server_time: str
+    buttons: list[MapButtonPair]
+
+
 # ---- I5 buttons (bodies also in contracts/schemas/button_*.schema.json) --------
 
 class ButtonPressRequest(Strict):
@@ -592,6 +622,21 @@ class ReportSummaryResponse(Strict):
     items_meta: list[ReportItemMeta]
     items: list[ReportSummaryItem]
     most_missed: list[str]
+
+
+class StaffDevice(Strict):
+    device_id: str
+    kind: Literal["phone", "web"]  # DEVICE_TOKENS entry ending in ":web" -> web, else phone
+    connected: bool
+    status: WsStatus | None  # phase (I12) is inside status
+    status_age_s: float | None
+
+
+class StaffDevicesResponse(Strict):
+    """GET /staff/devices, v2 shape. Shape only: the route keeps its v1 body until L2 implements it."""
+    schema_version: SchemaVersion = 1
+    server_time: str
+    devices: list[StaffDevice]
 
 
 class CloseRunResponse(Strict):

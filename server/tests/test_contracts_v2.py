@@ -485,3 +485,27 @@ def test_report_detail_model_rejects_what_the_schema_rejects(change):
 
 def test_report_button_log_reuses_press_record():
     assert issubclass(api.ReportButtonLogItem, api.PressRecord)
+
+
+# ---- I3 authoring-kit, I4/I11 map buttons, I11 device kind --------------------
+
+def test_authoring_kit_response():
+    doc = {"server_time": "t", "scenario_template": {},
+           "settings": {"scan": {}, "editor": {}, "alignment": {"min_baseline_m": 2.0}, "maps": {"max_file_bytes": 1}}}
+    api.MapAuthoringKitResponse.model_validate(doc)
+    with pytest.raises(pydantic.ValidationError):
+        api.MapAuthoringKitResponse.model_validate(dict(doc, settings={"maps": {}}))
+
+
+def test_map_buttons_response():
+    pair = {"button_id": "btn_ext1", "target_id": "o_ext_1", "label": "소화기1", "updated_at": "t"}
+    api.MapButtonsResponse.model_validate({"server_time": "t", "buttons": [pair]})
+    with pytest.raises(pydantic.ValidationError):
+        api.MapButtonsResponse.model_validate({"server_time": "t", "buttons": [dict(pair, button_id="ext1")]})
+
+
+def test_staff_devices_kind():
+    item = {"device_id": "phone-01", "kind": "phone", "connected": False, "status": None, "status_age_s": None}
+    api.StaffDevicesResponse.model_validate({"server_time": "t", "devices": [item, dict(item, kind="web")]})
+    with pytest.raises(pydantic.ValidationError):
+        api.StaffDevicesResponse.model_validate({"server_time": "t", "devices": [dict(item, kind="tablet")]})
