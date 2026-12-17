@@ -531,3 +531,24 @@ def test_settings_defaults_and_parsing():
         _ = Settings(_env_file=None, device_tokens="no-colon").tokens
     assert Settings(_env_file=None, llm_mode="claude", anthropic_api_key="k").effective_llm_mode == "claude"
     assert Settings(_env_file=None, llm_mode="claude").effective_llm_mode == "off"
+
+
+# ---- v2 stage 0: v1 responses keep their exact shape -------------------------
+
+def test_v1_session_response_has_no_v2_fields(client):
+    r = client.post("/sessions", json={"schema_version": 1, "building_id": "demo_3f",
+                                       "participant_code": "P01", "device_id": "pc-01"}, headers=H)
+    assert r.status_code == 200
+    assert set(r.json()) == {"schema_version", "session_id"}
+
+
+def test_v1_device_status_has_no_v2_fields():
+    from app.devices import DeviceHub, DeviceState
+    from app.schemas import WsStatus
+    hub = DeviceHub()
+    st = DeviceState()
+    st.status = WsStatus(run_id=None, state="Boot", t=0, zone=None, fed=0, stage=0)
+    hub.states["pc-01"] = st
+    assert "phase" not in hub.snapshot(["pc-01"])[0]["status"]
+    st.status = st.status.model_copy(update={"phase": "training"})
+    assert hub.snapshot(["pc-01"])[0]["status"]["phase"] == "training"
