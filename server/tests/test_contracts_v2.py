@@ -395,3 +395,42 @@ def test_error_and_staff_models():
         api.ButtonPairRequest(target_id="z_lab", label="x")
     api.CloseRunResponse(ok=True, run_id="r1", closed_by="staff")
     api.CancelRunRequest(reason="student_changed")
+
+
+# ---- I11 staff screens (INTERFACES v1.2) --------------------------------------
+
+def test_press_record_is_the_same_shape_in_python_and_json_schema():
+    for doc in [press(), press(source="button", button_id="btn_spare", target_id=None, routed=False,
+                               reason="unpaired", ack=None, ack_received_at=None, state="none")]:
+        api.PressRecord.model_validate(doc)
+        ok(sub("report_detail", "press"), doc)
+    with pytest.raises(pydantic.ValidationError):
+        api.PressRecord.model_validate(press(state="lost"))
+
+
+def test_staff_runs_active():
+    run = {"run_id": "r1", "session_id": "s1", "participant_code": "2-3-15", "device_id": "phone-01",
+           "device_connected": True, "phase": "training", "floor_map_version": 4, "scenario_id": "s_day",
+           "attempt": 1, "started_at": "t", "last_activity_age_s": 1.5}
+    api.StaffActiveRunsResponse.model_validate({"server_time": "t", "maps": [
+        {"floor_map_id": "fm_3f", "name": "본관 3층", "latest_version": 4, "active_run": run, "presses": [press()]},
+        {"floor_map_id": "fm_4f", "name": "본관 4층", "latest_version": 1, "active_run": None,
+         "presses": [press(routed=False, reason="no_active_run", ack=None, ack_received_at=None, state="none")]}]})
+    with pytest.raises(pydantic.ValidationError):  # presses belong to the map
+        api.ActiveRun.model_validate(dict(run, presses=[]))
+
+
+def test_staff_buttons_and_ui_config():
+    api.StaffButtonsResponse.model_validate({"server_time": "t", "buttons": [
+        {"button_id": "btn_ext1", "last_seen_at": "t", "boot": 12, "uptime_s": 3600, "battery_pct": 87, "rssi": -55,
+         "fw": "1.0.2", "last_press": press(), "pairs": [
+             {"floor_map_id": "fm_3f", "target_id": "o_ext_1", "label": "소화기1", "in_latest_version": True}]},
+        {"button_id": "btn_new", "last_seen_at": None, "boot": None, "uptime_s": None, "battery_pct": None,
+         "rssi": None, "fw": None, "last_press": None, "pairs": []}]})
+    api.StaffUiConfigResponse.model_validate({"server_time": "t", "web": {"staff_poll_s": 1},
+                                              "buttons": {"ack_timeout_s": 2.0}})
+
+
+def test_press_response_accepted_is_always_true():
+    with pytest.raises(pydantic.ValidationError):
+        api.ButtonPressResponse(accepted=False, routed=False, press_id="p_1", reason="too_old")

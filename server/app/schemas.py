@@ -2,7 +2,7 @@
 
 Every request/response body carries schema_version = 1 (v2 POST /sessions: 2).
 
-v2 (docs/v2/INTERFACES.md v1.1, stage 0): models for I5, I6, I11, I12 are shapes only.
+v2 (docs/v2/INTERFACES.md v1.2, stage 0): models for I5, I6, I11, I12 are shapes only.
 New fields on existing models are optional so v1 (PC demo) requests and messages are unchanged.
 I3/I4/I10 bodies are JSON Schemas in contracts/schemas/ (map_bundle, map_issue, report_*).
 """
@@ -309,7 +309,7 @@ class ButtonPressRequest(Strict):
 
 class ButtonPressResponse(Strict):
     schema_version: SchemaVersion = 1
-    accepted: bool
+    accepted: Literal[True] = True  # always true on 2xx; routed tells whether it went to the phone
     routed: bool
     press_id: str = Field(pattern=PressIdPattern)
     reason: PressReason | None = Field(default=None, description="only when routed is false")
@@ -359,6 +359,96 @@ class ButtonPairRequest(Strict):
     schema_version: SchemaVersion = 1
     target_id: str = Field(pattern=r"^(o_|e_)")
     label: str = Field(min_length=1, max_length=20)
+
+
+class PressAck(Strict):
+    """The I6 ack as received."""
+    result: AckResult
+    reason: str | None
+    t: float | None
+
+
+class PressRecord(Strict):
+    """I11 press: /staff/runs/active presses[], /staff/buttons last_press, I10 button_log.
+    state is decided by the server; screens do not recompute it."""
+    press_id: str = Field(pattern=PressIdPattern)
+    source: Literal["button", "staff"]
+    button_id: str | None = Field(pattern=r"^btn_[a-z0-9_]+$")
+    target_id: str | None = Field(pattern=r"^(o_|e_)")  # null: unpaired button
+    received_at: str
+    routed: bool
+    reason: PressReason | None
+    ack: PressAck | None
+    ack_received_at: str | None
+    state: Literal["none", "pending", "timeout", "applied", "ignored", "rejected"]
+
+
+class ActiveRun(Strict):
+    run_id: str
+    session_id: str
+    participant_code: str
+    device_id: str
+    device_connected: bool
+    phase: Phase | None
+    floor_map_version: int = Field(ge=1)
+    scenario_id: str
+    attempt: int = Field(ge=1)
+    started_at: str
+    last_activity_age_s: float = Field(ge=0)
+
+
+class StaffMapRow(Strict):
+    """One map. presses belong to the map, not the run: presses without a run must show too."""
+    floor_map_id: str = Field(pattern=r"^fm_")
+    name: str
+    latest_version: int = Field(ge=1)
+    active_run: ActiveRun | None
+    presses: list[PressRecord]
+
+
+class StaffActiveRunsResponse(Strict):
+    """GET /staff/runs/active: one row per map, maps without a run included."""
+    schema_version: SchemaVersion = 1
+    server_time: str
+    maps: list[StaffMapRow]
+
+
+class StaffButtonPair(Strict):
+    floor_map_id: str = Field(pattern=r"^fm_")
+    target_id: str = Field(pattern=r"^(o_|e_)")
+    label: str = Field(min_length=1, max_length=20)
+    in_latest_version: bool
+
+
+class StaffButton(Strict):
+    button_id: str = Field(pattern=r"^btn_[a-z0-9_]+$")
+    pairs: list[StaffButtonPair]
+    last_seen_at: str | None
+    boot: int | None = Field(ge=1)
+    uptime_s: int | None = Field(ge=0)
+    battery_pct: int | None = Field(ge=0, le=100)
+    rssi: int | None
+    fw: str | None
+    last_press: PressRecord | None
+
+
+class StaffButtonsResponse(Strict):
+    """GET /staff/buttons: buttons that never sent anything are included."""
+    schema_version: SchemaVersion = 1
+    server_time: str
+    buttons: list[StaffButton]
+
+
+class UiConfigButtons(Strict):
+    ack_timeout_s: float = Field(gt=0)
+
+
+class StaffUiConfigResponse(Strict):
+    """GET /staff/ui-config. The keys inside web (web.*) are L6's."""
+    schema_version: SchemaVersion = 1
+    server_time: str
+    web: dict[str, Any]
+    buttons: UiConfigButtons
 
 
 class CloseRunResponse(Strict):
