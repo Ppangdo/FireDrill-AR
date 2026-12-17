@@ -1,0 +1,26 @@
+{
+    "name": "FireDrill.Tests.MobilePlayMode",
+    "rootNamespace": "FireDrill.Tests.MobilePlayMode",
+    "references": [
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner",
+        "FireDrill.Core",
+        "FireDrill.Runtime",
+        "FireDrill.Platform.Mobile.Input",
+        "FireDrill.Platform.Mobile.Display"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "Newtonsoft.Json.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

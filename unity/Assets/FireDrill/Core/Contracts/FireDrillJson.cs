@@ -22,5 +22,8 @@ namespace FireDrill.Core
 
         public static string Serialize(object value, bool indented = false) =>
             JsonConvert.SerializeObject(value, indented ? Formatting.Indented : Formatting.None, Settings);
+
+        /// <summary>An enum value as the files spell it (snake_case), e.g. ElevatorButton → elevator_button.</summary>
+        public static string EnumName<T>(T value) where T : struct => Serialize(value).Trim('"');
     }
 }

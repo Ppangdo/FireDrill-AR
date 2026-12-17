@@ -162,6 +162,38 @@ namespace FireDrill.Tests
             Assert.AreEqual(Outcome.Failed, f.LastOutcome);
         }
 
+        [TestCase(PauseReason.TrackingLost, PauseReason.ServerDisconnected)]
+        [TestCase(PauseReason.ServerDisconnected, PauseReason.TrackingLost)]
+        public void Pause_OnlyLastReleaseResumes(PauseReason first, PauseReason second)
+        {
+            var flow = ToState(FlowState.PreFire);
+            var changes = new System.Collections.Generic.List<bool>();
+            flow.PausedChanged += changes.Add;
+            flow.SetPaused(first, true);
+            flow.SetPaused(second, true);
+            flow.SetPaused(first, false);
+            flow.SetPaused(first, false);
+            float before = flow.T;
+            flow.Tick(1);
+            Assert.AreEqual(before, flow.T);
+            Assert.AreEqual(second, flow.PauseReasons);
+            flow.SetPaused(second, false);
+            flow.Tick(1);
+            Assert.Greater(flow.T, before);
+            CollectionAssert.AreEqual(new[] { true, false }, changes);
+        }
+
+        [Test]
+        public void Abort_ClearsAllPauseReasonsAndIgnoresLateWatchdog()
+        {
+            var flow = ToState(FlowState.PreFire);
+            flow.SetPaused(PauseReason.Instructor, true);
+            flow.SetPaused(PauseReason.Realigning, true);
+            flow.Abort("staff");
+            flow.SetPaused(true);
+            Assert.AreEqual(FlowState.Aborted, flow.State);
+            Assert.AreEqual(PauseReason.None, flow.PauseReasons);
+        }
         [Test]
         public void Pause_FreezesRunClock()
         {

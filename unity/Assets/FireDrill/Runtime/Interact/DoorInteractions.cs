@@ -84,7 +84,7 @@ namespace FireDrill.Runtime
                     break;
                 case IntentKind.HandleCheck:
                     if (!Door(intent.TargetId, out var d)) break;
-                    if (intent.HoldSeconds + 1e-4f < _pc.HandleHoldS) { LastRefusal = "handle hold too short"; break; }
+                    if (intent.HoldSeconds is float held && held + 1e-4f < _pc.HandleHoldS) { LastRefusal = "handle hold too short"; break; } // null (staff) = met
                     var handle = d.Handle ?? new Vec3(d.Center.X, 1f, d.Center.Z);
                     if (!InRange(handle, _pc.HandleRangeM, "handle")) break;
                     _checkedAt[d.Id] = _flow.T;

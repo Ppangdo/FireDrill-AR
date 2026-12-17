@@ -45,6 +45,24 @@ namespace FireDrill.Runtime
             return set;
         }
 
+        /// <summary>
+        /// Train on another floor: every module reads Graph and Scenario from here, so a converted floor map replaces
+        /// them before Bootstrap builds anything (SPEC_MOBILE 4.3). scenario null keeps scenario.json. The session
+        /// request then names the map's building (a server that does not know it answers 404 and the run goes offline).
+        /// </summary>
+        public void UseFloorMap(ZoneGraph graph, Scenario scenario)
+        {
+            if (graph == null) throw new ConfigException("floor map", "no zone graph");
+            scenario ??= Scenario;
+            if (scenario.BuildingId != graph.Data.BuildingId)
+                throw new ConfigException("floor map", $"scenario building_id {scenario.BuildingId} != map {graph.Data.BuildingId}");
+            if (App.ScenarioId != scenario.Id)
+                throw new ConfigException("floor map", $"app_config scenario_id {App.ScenarioId} != scenario {scenario.Id}");
+            Graph = graph;
+            Scenario = scenario;
+            App.BuildingId = graph.Data.BuildingId;
+        }
+
         private static string Text(string dir, string file)
         {
             var path = Path.Combine(dir, file);

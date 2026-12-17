@@ -16,6 +16,12 @@ namespace FireDrill.Core
         public AudioSettings Audio { get; set; }
         public UiSettings Ui { get; set; }
         public NpcSettings Npc { get; set; }
+        /// <summary>v2 (INTERFACES I13, D7).</summary>
+        public TrackingSettings Tracking { get; set; }
+        /// <summary>v2 (INTERFACES I7).</summary>
+        public InteractSettings Interact { get; set; }
+        /// <summary>v2 (INTERFACES I8, L5 5.4).</summary>
+        public DoorSettings Doors { get; set; }
 
         public sealed class PcControls
         {
@@ -88,12 +94,36 @@ namespace FireDrill.Core
             public float WsReconnectS { get; set; }
             public float ReportTimeoutS { get; set; }
             public float NpcTimeoutS { get; set; }
+            /// <summary>v2: server connection lost longer than this during training ends the run (ABORT system, network).</summary>
+            public float LostAbortS { get; set; }
         }
 
         public sealed class ItemSettings
         {
             public int BagSlots { get; set; }
             public float ExtinguisherCapacityS { get; set; }
+            /// <summary>v2: spray while an extinguisher is anywhere in the inventory (bag included). PC false, phone true.</summary>
+            public bool SprayFromAnySlot { get; set; }
+        }
+
+        /// <summary>v2 tracking loss: wait this long for ISpaceProvider.Ready (TrackingHold), then ABORT (system, tracking_lost).</summary>
+        public sealed class TrackingSettings
+        {
+            public float LostGraceS { get; set; }
+        }
+
+        public sealed class InteractSettings
+        {
+            /// <summary>Minimum held_s of a handle button press; 0 = not checked.</summary>
+            public float ButtonHandleMinHoldS { get; set; }
+        }
+
+        public sealed class DoorSettings
+        {
+            /// <summary>"toggle" (PC, ToggleDoor) or "crossing" (phone, DOOR_OPEN when the head passes a closed door frame).</summary>
+            public string OpenBy { get; set; }
+            /// <summary>Moved here from mobile_runtime.json door_crossing.</summary>
+            public DoorCrossingSettings Crossing { get; set; }
         }
 
         /// <summary>16.4 smoke, 16.5 fire, 10장 body effects. Opacity = base + per_d × D, capped by fire.render.max_opacity.</summary>

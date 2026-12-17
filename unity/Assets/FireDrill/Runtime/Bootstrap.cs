@@ -16,6 +16,8 @@ namespace FireDrill.Runtime
         public static bool? Offline;                // default: app_config.offline
         public static string ParticipantCode;       // set → start without waiting for the start button
         public static bool DebugOverlay;            // developer overlay visible from the start (F1 toggles it)
+        public static ScenePresentation? Presentation; // default: visible on PC, mobile_runtime.json on "mobile"
+        public static Func<ConfigSet, MobileRuntimeConfig, IFloorMapSource> MapSource; // default: zone_graph.json
         public static Dictionary<string, string> PlatformArgs = new Dictionary<string, string>();
 
         public static void Reset()
@@ -23,6 +25,8 @@ namespace FireDrill.Runtime
             ConfigDir = LogDir = Platform = ServerUrl = ParticipantCode = null;
             Offline = null;
             DebugOverlay = false;
+            Presentation = null;
+            MapSource = null;
             PlatformArgs = new Dictionary<string, string>();
         }
     }
@@ -34,6 +38,9 @@ namespace FireDrill.Runtime
         public ConfigSet Config { get; private set; }
         public string ConfigError { get; private set; }
         public BuildingView Building { get; private set; }
+        public IFloorMapSource Map { get; private set; }
+        /// <summary>mobile_runtime.json when the platform is "mobile", else null.</summary>
+        public MobileRuntimeConfig Mobile { get; private set; }
         public IPlatform Platform { get; private set; }
         public GameFlow Flow { get; private set; }
         public RunRecorder Recorder { get; private set; }
@@ -64,12 +71,20 @@ namespace FireDrill.Runtime
         private bool _waitingForStart;
         private bool _bootReady;
         private bool _autoBegin;
+        private bool _beginWhenCalibrated; // the platform runs Calibration itself (mobile alignment + standing height)
 
         private void Awake()
         {
+            var platformName = BootstrapOptions.Platform;
             try
             {
-                Config = ConfigSet.Load(BootstrapOptions.ConfigDir);
+                var configDir = BootstrapOptions.ConfigDir ?? (PackedConfig.NeedsUnpack ? PackedConfig.Unpack() : null);
+                Config = ConfigSet.Load(configDir);
+                platformName ??= Config.App.Platform;
+                if (platformName == "mobile") Mobile = MobileRuntimeConfig.Load(Config.Directory);
+                Map = BootstrapOptions.MapSource?.Invoke(Config, Mobile) ?? new ConfigFloorMapSource(Config, Mobile?.Alignment);
+                // Every module reads Config.Graph and Config.Scenario: a registered floor map replaces them there.
+                if (!ReferenceEquals(Map.Graph, Config.Graph) || Map.Scenario != null) Config.UseFloorMap(Map.Graph, Map.Scenario);
             }
             catch (Exception e)
             {
@@ -86,12 +101,14 @@ namespace FireDrill.Runtime
             Font signFont = null;
             if (Font.GetOSInstalledFontNames().Contains(rt.Ui.FallbackOsFont))
                 signFont = Font.CreateDynamicFontFromOSFont(rt.Ui.FallbackOsFont, rt.Ui.FontSamplingPt);
-            Building = SceneBuilder.Build(Config.Graph, rt.Scene, transform, signFont);
+            var presentation = BootstrapOptions.Presentation ?? Mobile?.Presentation ?? ScenePresentation.Visible;
+            Building = SceneBuilder.Build(Map.Graph, rt.Scene, transform, signFont, presentation, Map.DoorGapSnapM);
 
             var engine = new FireEngine();
-            Platform = PlatformRegistry.Create(BootstrapOptions.Platform ?? app.Platform, new PlatformContext
+            Platform = PlatformRegistry.Create(platformName, new PlatformContext
             {
-                Config = Config, Parent = transform, Building = Building, Args = BootstrapOptions.PlatformArgs,
+                Config = Config, Parent = transform, Building = Building, Map = Map, Mobile = Mobile,
+                Args = BootstrapOptions.PlatformArgs,
             });
             GameFlow flow = null;
             Recorder = new RunRecorder(Config.Graph, engine, Platform.Rig, () => flow.T, () => Exposure?.Fed ?? 0f,
@@ -105,10 +122,11 @@ namespace FireDrill.Runtime
             };
             Doors = new DoorInteractions(Building, Config.Graph, Config.Scenario, Fire, Recorder, Platform.Rig, Flow, rt.Pc,
                                          Platform.Input, Config.Evaluation);
+            if (Platform is IDoorStateConsumer doorAware) doorAware.IsDoorOpen = Doors.IsOpen;
             Items = new ItemInteractions(Building, Config.Graph, Config.Scenario, Config.Fire, rt, Fire, Recorder, Platform.Rig,
                                          Flow, Platform.Input);
             var brain = new NpcBrain(Config.NpcCache, Server);
-            Npcs = new NpcDirector(Config, engine, Doors, brain, Recorder, Platform.Rig, Flow, Fire, Platform.Input, transform);
+            Npcs = new NpcDirector(Config, engine, Doors, brain, Recorder, Platform.Rig, Flow, Fire, Platform.Input, Building.transform);
             Npcs.Said += (npc, line) => Say($"{npc.Name}: {line}");
             Exposure = new PlayerExposure(Config.Fire, Fire, Platform.Rig, Items.Inventory, Recorder, Flow);
             BuildEffects(engine, rt);
@@ -128,7 +146,7 @@ namespace FireDrill.Runtime
             Recorder.Appended += Server.Enqueue;
             Recorder.RunFinished += OnRunFinished;
             Server.AbortReceived += by => Flow.Abort(by);
-            Server.WatchdogChanged += paused => Flow.SetPaused(paused);
+            Server.WatchdogChanged += paused => Flow.SetPaused(PauseReason.ServerDisconnected, paused);
             Server.StatusProvider = Status;
             Flow.RunStarting += PlaceTrainee;
             Flow.StateChanged += OnStateChanged;
@@ -148,21 +166,22 @@ namespace FireDrill.Runtime
         private void BuildEffects(IFireEngine engine, RuntimeConfig rt)
         {
             var fx = new GameObject("Effects");
-            fx.transform.SetParent(transform, false);
+            fx.transform.SetParent(Building.transform, false);
             Smoke = fx.AddComponent<SmokeRenderer>();
             Smoke.Init(Config.Graph, engine, Platform.Rig, Config.Fire, rt);
             var fireGo = new GameObject("Fire");
             fireGo.transform.SetParent(fx.transform, false);
             FireView = fireGo.AddComponent<FireVfx>();
-            FireView.Init(Config.Graph, Config.Scenario.Fire.OriginZone, engine, rt);
+            FireView.Init(Config.Graph, Config.Scenario.Fire.OriginZone, engine, rt, Map.FirePos);
             Body = fx.AddComponent<BodyEffects>();
             Body.Init(Platform, rt);
             Audio = fx.AddComponent<AudioFx>();
-            Audio.Init(FireView.transform.position, rt);
+            Audio.Init(FireView.transform.localPosition, rt);
             var spray = new GameObject("ExtinguisherStream");
             spray.transform.SetParent(fx.transform, false);
             _sprayStream = spray.AddComponent<LineRenderer>();
             _sprayStream.sharedMaterial = Materials.Transparent(new Color(0.96f, 0.98f, 1f, 0.64f));
+            _sprayStream.useWorldSpace = false;
             _sprayStream.positionCount = 2;
             _sprayStream.startWidth = 0.055f;
             _sprayStream.endWidth = 0.34f;
@@ -274,6 +293,7 @@ namespace FireDrill.Runtime
             if (to == FlowState.Calibration)
             {
                 if (BootstrapOptions.ParticipantCode != null) _autoBegin = true; // next frame: no nested state changes
+                else if (Platform is IPlatformCalibration) _beginWhenCalibrated = true;
                 else _waitingForStart = true;
             }
         }
@@ -332,9 +352,17 @@ namespace FireDrill.Runtime
         private void Update()
         {
             if (Flow == null) return;
+            if (Platform.Space is TrackedBuildingSpace tracked)
+                Flow.SetSpaceTracking(tracked.Tracking, tracked.Ready);
             Server.Update(Time.unscaledDeltaTime);
             if (_bootReady && Flow.State == FlowState.Boot) Flow.BootDone();
             else if (_autoBegin) { _autoBegin = false; Begin(BootstrapOptions.ParticipantCode); }
+            else if (_beginWhenCalibrated && Flow.State == FlowState.Calibration &&
+                     Platform is IPlatformCalibration cal && cal.CalibrationDone)
+            {
+                _beginWhenCalibrated = false;
+                Begin(cal.ParticipantCode);
+            }
             UpdateExtinguisher(Time.deltaTime);
             Flow.Tick(Time.deltaTime);
             Fire.Update();
@@ -348,7 +376,7 @@ namespace FireDrill.Runtime
             Dialogue.Update(Time.deltaTime);
             bool playing = Flow.State == FlowState.Tutorial || Flow.State == FlowState.PreFire || Flow.State == FlowState.Fire;
             Platform.UiFocus = !playing || Flow.Paused || Ui.WantsCursor;
-            Recorder.Update(); // ZONE_ENTER into the exit is logged before the run ends
+            if (!Flow.Paused) Recorder.Update(); // ZONE_ENTER into the exit is logged before the run ends
             if (Subtitle != null && Time.realtimeSinceStartup > _subtitleUntil) Subtitle = null;
             var phase = Fire.Engine.Phase;
             Audio.SetFire(Flow.State == FlowState.Fire && !Flow.Paused &&
@@ -365,13 +393,15 @@ namespace FireDrill.Runtime
         private void UpdateExtinguisher(float dt)
         {
             var camera = Platform.Camera;
-            bool held = Platform.Input is IContinuousSprayInput input && input.SprayHeld && camera != null &&
-                Items.Inventory.HandKind == "extinguisher";
+            var hand = Platform.Input as IAimSource;
+            Ray ray = default;
+            bool held = Platform.Input is IContinuousSprayInput input && input.SprayHeld &&
+                Items.Inventory.HandKind == "extinguisher" && SprayAim.TryResolve(hand, camera, out ray);
             bool aimedAtFire = false;
             Vector3 end = default;
             if (held)
             {
-                var ray = camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+
                 float range = Config.Fire.ExtinguishRangeM;
                 end = ray.GetPoint(range);
                 if (Physics.Raycast(ray, out var hit, range, ~0, QueryTriggerInteraction.Collide))
@@ -385,9 +415,12 @@ namespace FireDrill.Runtime
             Audio.SetSpray(Items.IsSpraying);
             _sprayStream.enabled = Items.IsSpraying;
             if (!Items.IsSpraying) return;
-            var view = camera.transform;
-            _sprayStream.SetPosition(0, view.TransformPoint(new Vector3(0.23f, -0.22f, 0.35f)));
-            _sprayStream.SetPosition(1, end);
+            // A hand ray starts at the hand; a ray from the eye (no hand, or a platform falling back to the screen centre)
+            // starts at a nozzle held lower right.
+            bool fromHand = hand != null && (ray.origin - camera.transform.position).sqrMagnitude > 1e-4f;
+            var start = fromHand ? ray.origin : camera.transform.TransformPoint(new Vector3(0.23f, -0.22f, 0.35f));
+            _sprayStream.SetPosition(0, _sprayStream.transform.InverseTransformPoint(start));
+            _sprayStream.SetPosition(1, _sprayStream.transform.InverseTransformPoint(end));
         }
 
         private void OnDestroy()

@@ -4,7 +4,7 @@ name: contracts
 # Unity EditMode tests need a Unity license and run locally only (see CLAUDE.md).
 on:
   push:
-    branches: [main]
+    branches: [main, v2/main]
   pull_request:
 
 jobs:

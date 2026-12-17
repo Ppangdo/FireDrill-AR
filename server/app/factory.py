@@ -115,7 +115,7 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
                 raise ApiError(404, f"building {building_id} not found")
             return JSONResponse(b.zone_graph)
 
-    @app.post("/sessions", response_model=api.CreateSessionResponse, dependencies=auth)
+    @app.post("/sessions", response_model=api.CreateSessionResponse, response_model_exclude_none=True, dependencies=auth)
     def create_session(body: api.CreateSessionRequest):
         with Session(engine) as s:
             if s.get(Building, body.building_id) is None:

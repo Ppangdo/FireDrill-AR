@@ -1,0 +1,8 @@
+/* Wearing checks on the phone (SPEC_MOBILE 3 ④⑤, 7): one centred box over the lens view. MobilePlatform builds the
+   elements in code; the panel renders into the routed UI texture, so both lenses see it. */
+.wear-prompt { position: absolute; top: 28%; left: 18%; right: 18%; padding: 18px 24px;
+               background-color: rgba(0, 0, 0, 0.72); border-radius: 12px; }
+.wear-prompt-text { font-size: 28px; color: rgb(255, 255, 255); white-space: normal; -unity-text-align: middle-center; }
+/* Walk accuracy check (SPEC_MOBILE 4.6): low and small, so the door outlines in the middle of the view stay visible. */
+.wear-prompt--low { top: auto; bottom: 6%; left: 22%; right: 22%; padding: 8px 14px; }
+.wear-prompt--low .wear-prompt-text { font-size: 20px; }

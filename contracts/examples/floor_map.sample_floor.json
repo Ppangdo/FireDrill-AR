@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "floor_map_id": "fm_sample_floor",
+  "version": 3,
+  "building_id": "sample_floor",
+  "created_at": "2026-12-04T10:00:00+09:00",
+  "device": "example (a floor as the phone registers it: real wall thickness, door centres inside the walls)",
+  "anchors": {
+    "baseline_m": 3.0,
+    "A": {"pos": [0, 0, 0], "photo": null, "note": "복도 남쪽 끝 서쪽 바닥 모서리"},
+    "B": {"pos": [0, 0, 3.0], "photo": null, "note": "복도 서쪽 벽 기둥과 바닥이 만나는 모서리"}
+  },
+  "zones": [
+    {"id": "z_corridor_1", "type": "corridor", "name": "복도", "polygon": [[0, 0], [2, 0], [2, 12], [0, 12]], "ceiling_h": 2.7},
+    {"id": "z_room_1", "type": "room", "name": "실습실 A", "polygon": [[2.2, 0], [8, 0], [8, 5], [2.2, 5]], "ceiling_h": 2.7, "spawn": [5, 0, 2.5]},
+    {"id": "z_room_2", "type": "room", "name": "강의실 B", "polygon": [[2.2, 5.2], [8, 5.2], [8, 8], [2.2, 8]], "ceiling_h": 2.7},
+    {"id": "z_room_3", "type": "room", "name": "창고 C", "polygon": [[2.2, 8.2], [8, 8.2], [8, 12], [2.2, 12]], "ceiling_h": 2.7},
+    {"id": "z_exit_1", "type": "exit", "name": "비상계단", "polygon": [[0, 12.2], [2, 12.2], [2, 15], [0, 15]], "ceiling_h": 2.7},
+    {"id": "z_elevator_lobby_1", "type": "elevator_lobby", "name": "엘리베이터 홀", "polygon": [[-4, 4], [-0.2, 4], [-0.2, 8], [-4, 8]], "ceiling_h": 2.7}
+  ],
+  "edges": [
+    {"id": "e_door_1", "from": "z_room_1", "to": "z_corridor_1", "type": "door", "jamb_left": [2.1, 0, 2.0], "jamb_right": [2.1, 0, 2.9], "top_y": 2.05, "handle": [2.1, 1.0, 2.8], "side_from_handle": null, "door_open": false},
+    {"id": "e_door_2", "from": "z_room_2", "to": "z_corridor_1", "type": "door", "jamb_left": [2.1, 0, 6.0], "jamb_right": [2.1, 0, 6.9], "top_y": 2.05, "handle": [2.1, 1.0, 6.8], "side_from_handle": null, "door_open": false},
+    {"id": "e_door_3", "from": "z_room_3", "to": "z_corridor_1", "type": "door", "jamb_left": [2.1, 0, 10.0], "jamb_right": [2.1, 0, 10.9], "top_y": 2.05, "handle": [2.1, 1.0, 10.8], "side_from_handle": null, "door_open": false},
+    {"id": "e_door_4", "from": "z_corridor_1", "to": "z_exit_1", "type": "door", "jamb_left": [0.4, 0, 12.1], "jamb_right": [1.6, 0, 12.1], "top_y": 2.1, "handle": [1.45, 1.0, 12.1], "side_from_handle": null, "door_open": false},
+    {"id": "e_opening_1", "from": "z_elevator_lobby_1", "to": "z_corridor_1", "type": "opening", "jamb_left": [-0.1, 0, 4.5], "jamb_right": [-0.1, 0, 7.5], "top_y": null, "handle": null}
+  ],
+  "objects": [
+    {"id": "o_document_1", "kind": "document", "pos": [5, 0.9, 6.5], "movable": true, "zone": "z_room_2"},
+    {"id": "o_elevator_button_1", "kind": "elevator_button", "pos": [-4.05, 1.1, 6], "movable": false, "zone": "z_elevator_lobby_1"},
+    {"id": "o_extinguisher_1", "kind": "extinguisher", "pos": [0.15, 0.5, 9], "movable": true, "zone": "z_corridor_1"}
+  ],
+  "npcs": [
+    {"id": "npc_minji", "zone": "z_room_1", "pos": [6.5, 0, 4]},
+    {"id": "npc_junho", "zone": "z_elevator_lobby_1", "pos": [-2, 0, 6]}
+  ],
+  "fire": {"origin_zone": "z_room_3", "pos": [6, 0, 11]},
+  "checks": [
+    {"target": "e_door_2", "point": "jamb_left", "measured_at": "2026-12-04T10:20:00+09:00", "error_cm": 4.0, "method": "screen_tap"}
+  ]
+}

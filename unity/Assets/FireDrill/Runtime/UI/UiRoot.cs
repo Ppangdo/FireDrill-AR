@@ -92,7 +92,10 @@ namespace FireDrill.Runtime
             var state = flow.State;
 
             bool wasShowingStart = StartShown;
-            UiPanel.Show(_start, state == FlowState.Boot || state == FlowState.Calibration);
+            // A platform that runs its own Calibration (phone: A/B alignment) draws its own prompts; the PC start screen
+            // would cover the camera view and pop up the keyboard for the participant code.
+            UiPanel.Show(_start, (state == FlowState.Boot || state == FlowState.Calibration) &&
+                                 !(_boot.Platform is IPlatformCalibration));
             if (StartShown)
             {
                 _server.text = ServerText();
@@ -105,6 +108,7 @@ namespace FireDrill.Runtime
             bool playing = state == FlowState.Tutorial || state == FlowState.PreFire || state == FlowState.Fire;
             UiPanel.Show(_hud, playing);
             UiPanel.Show(_paused, playing && flow.Paused);
+            if (playing && flow.Paused) _paused.text = PausedText(flow.PauseReasons);
             if (playing)
             {
                 _subtitle.text = _boot.Subtitle ?? "";
@@ -122,6 +126,36 @@ namespace FireDrill.Runtime
             UiPanel.Show(_ending, state == FlowState.Ending);
             if (state == FlowState.Ending) FillEnding();
             UiPanel.Show(_aborted, state == FlowState.Aborted);
+            // Registered floor: demo place names (301호, 302호 실습실) become this floor's zone names first,
+            // then the key hints become the platform's (phone: touch hints in the hand, hand and gaze hints worn).
+            var places = _boot.Map?.TextReplace;
+            if (places != null && places.Count > 0) ApplyTouchText(places);
+            var replace = (_boot.Platform as IPlatformTextHints)?.TextReplace;
+            if (replace != null && replace.Count > 0) ApplyTouchText(replace);
+        }
+
+        /// <summary>Rewrite on-screen texts with [from, to] phrase pairs from mobile_runtime.json: key hints (E, F, H, T,
+        /// G, mouse) into touch hints, and on a registered floor the demo place names into its zone names. Runs after the
+        /// PC texts are set each frame; the replacements never contain their own sources.</summary>
+        private void ApplyTouchText(IReadOnlyList<System.Collections.Generic.List<string>> replace)
+        {
+            foreach (var label in new[] { _subtitle, _objective, _prompt, _line, _itemHelp, _towelHelp })
+            {
+                if (label == null || string.IsNullOrEmpty(label.text)) continue;
+                var text = label.text;
+                foreach (var pair in replace)
+                    if (pair != null && pair.Count == 2 && !string.IsNullOrEmpty(pair[0])) text = text.Replace(pair[0], pair[1]);
+                if (text != label.text) label.text = text;
+            }
+        }
+
+        /// <summary>Pause banner by reason (SPEC_MOBILE 4.5: tracking loss says "stop where you are").</summary>
+        private static string PausedText(PauseReason reasons)
+        {
+            if ((reasons & PauseReason.TrackingLost) != 0) return "위치 추적을 잃었습니다. 제자리에 멈추세요.";
+            if ((reasons & PauseReason.Realigning) != 0) return "다시 정렬하는 중입니다. 제자리에 멈추세요.";
+            if ((reasons & PauseReason.Instructor) != 0) return "교관이 훈련을 잠시 멈췄습니다.";
+            return "서버 연결을 확인하는 중입니다. 훈련이 잠시 멈췄습니다.";
         }
 
         // ---- dialogue ------------------------------------------------------------

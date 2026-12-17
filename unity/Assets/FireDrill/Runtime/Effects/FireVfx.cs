@@ -22,12 +22,15 @@ namespace FireDrill.Runtime
         public FirePhase ShownPhase { get; private set; } = FirePhase.None;
         public Vector2 Size => _size * _scale;
 
-        public void Init(ZoneGraph graph, string originZone, IFireEngine engine, RuntimeConfig rt)
+        /// <param name="pos">Where the fire starts on a registered floor (the instructor's Fire tap); null = the zone's centre.</param>
+        public void Init(ZoneGraph graph, string originZone, IFireEngine engine, RuntimeConfig rt, Vec3? pos = null)
         {
             _look = rt.Effects.Fire;
             _engine = engine;
             _zone = graph.Zone(originZone);
-            transform.position = new Vector3(_zone.Polygon.Average(p => p.X), 0f, _zone.Polygon.Average(p => p.Z));
+            transform.localPosition = pos.HasValue
+                ? new Vector3(pos.Value.X, 0f, pos.Value.Z)
+                : new Vector3(_zone.Polygon.Average(p => p.X), 0f, _zone.Polygon.Average(p => p.Z));
 
             _flames = MakeSystem("Flames", Materials.Parse(_look.FlameColor), additive: true, lifetime: 0.7f);
             _smoke = MakeSystem("Smoke", Materials.Parse(_look.SmokeColor), additive: false, lifetime: 2.0f);
@@ -128,7 +131,7 @@ namespace FireDrill.Runtime
             main.loop = true;
             main.startLifetime = lifetime;
             main.startColor = color;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.simulationSpace = ParticleSystemSimulationSpace.Local;
             main.maxParticles = 500;
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Circle;

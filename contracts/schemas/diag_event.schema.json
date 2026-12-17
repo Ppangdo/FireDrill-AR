@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "diag_event.schema.json",
+  "title": "Phone diagnostic log line (SPEC_MOBILE 8, 4.6). One JSON object per line of persistentDataPath/diag/{session}.jsonl. Separate from the run log; the evaluation never reads it.",
+  "type": "object",
+  "required": ["schema_version", "session", "seq", "t_s", "type", "data"],
+  "additionalProperties": false,
+  "$defs": {
+    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "vec3_or_null": { "oneOf": [{ "$ref": "#/$defs/vec3" }, { "type": "null" }] },
+    "nonneg": { "type": "number", "minimum": 0 },
+    "pose": {
+      "description": "Camera pose and walking state, shared by sample and mark.",
+      "type": "object",
+      "required": ["alignment", "tracking", "ready", "cam", "yaw_deg", "world", "walked_m", "jumps", "wear", "flow", "paused"],
+      "properties": {
+        "alignment": { "type": "integer", "minimum": 0, "description": "Alignment generation (0 = never aligned)." },
+        "tracking": { "type": "boolean" },
+        "ready": { "type": "boolean", "description": "Aligned and the independent door check confirmed (ISpaceProvider.Ready)." },
+        "cam": { "$ref": "#/$defs/vec3_or_null", "description": "Camera position in building coordinates (null before the first alignment or while not tracking). Head = cam.y - mount_offset_m." },
+        "yaw_deg": { "type": ["number", "null"], "description": "Camera heading in building coordinates." },
+        "world": { "$ref": "#/$defs/vec3_or_null", "description": "Camera position in tracking (ARCore session) coordinates." },
+        "walked_m": { "$ref": "#/$defs/nonneg", "description": "Horizontal distance walked since the scene started (sway under diag.walk_min_step_m and tracking jumps left out)." },
+        "jumps": { "type": "integer", "minimum": 0 },
+        "wear": { "enum": ["off", "put_on", "standing", "door_check", "briefing", "done"] },
+        "flow": { "type": ["string", "null"], "description": "GameFlow state (calibration, tutorial, ...)." },
+        "paused": { "type": ["string", "null"], "description": "Pause reasons (none, tracking_lost, realigning, ...; several joined by ', ')." }
+      }
+    }
+  },
+  "properties": {
+    "schema_version": { "const": 1 },
+    "session": { "type": "string", "minLength": 1, "description": "Local start time yyyyMMdd-HHmmss (-2, -3, ... when that file already exists); also the file name." },
+    "seq": { "type": "integer", "minimum": 1, "description": "1, 2, 3, ... in file order." },
+    "t_s": { "$ref": "#/$defs/nonneg", "description": "Seconds since the app started (monotonic)." },
+    "type": { "enum": ["session", "track", "align", "confirm", "reject", "wear", "flow", "sample", "jump", "mark", "hand", "hand_action"] },
+    "data": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "type": { "const": "session" } } },
+      "then": { "properties": { "data": {
+        "required": ["app_version", "device", "building_id", "wearable", "walk_check", "mount_offset_m", "doors", "handles", "sample_interval_s"],
+        "properties": {
+          "building_id": { "type": ["string", "null"] },
+          "wearable": { "type": "boolean" },
+          "walk_check": { "type": "boolean" },
+          "mount_offset_m": { "type": "number" },
+          "doors": { "type": "integer", "minimum": 0 },
+          "handles": { "type": "integer", "minimum": 0 },
+          "sample_interval_s": { "type": "number", "exclusiveMinimum": 0 }
+        } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "track" } } },
+      "then": { "properties": { "data": { "required": ["tracking", "reason"],
+        "properties": { "tracking": { "type": "boolean" }, "reason": { "type": "string" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "align" } } },
+      "then": { "properties": { "data": {
+        "required": ["alignment", "ok", "status", "a", "b", "baseline_m", "expected_m", "walked_m"],
+        "properties": {
+          "alignment": { "type": "integer", "minimum": 0 },
+          "ok": { "type": "boolean" },
+          "status": { "type": "string" },
+          "a": { "$ref": "#/$defs/vec3" },
+          "b": { "$ref": "#/$defs/vec3" },
+          "baseline_m": { "type": "number" },
+          "expected_m": { "type": "number" },
+          "walked_m": { "$ref": "#/$defs/nonneg" }
+        } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "confirm" } } },
+      "then": { "properties": { "data": { "required": ["alignment", "how", "walked_m"],
+        "properties": { "alignment": { "type": "integer", "minimum": 1 }, "how": { "type": "string" }, "walked_m": { "$ref": "#/$defs/nonneg" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "reject" } } },
+      "then": { "properties": { "data": { "required": ["alignment", "how"],
+        "properties": { "alignment": { "type": "integer", "minimum": 0 }, "how": { "type": "string" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "wear" } } },
+      "then": { "properties": { "data": { "required": ["step"],
+        "properties": { "step": { "enum": ["off", "put_on", "standing", "door_check", "briefing", "done"] } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "flow" } } },
+      "then": { "properties": { "data": { "required": ["state", "paused"],
+        "properties": { "state": { "type": "string" }, "paused": { "type": "string" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "sample" } } },
+      "then": { "properties": { "data": { "allOf": [
+        { "$ref": "#/$defs/pose" },
+        { "properties": {
+            "fps": { "$ref": "#/$defs/nonneg", "description": "Frames per second since the previous sample (absent on the first). SPEC_MOBILE 11: mean 30 or more." },
+            "max_frame_ms": { "$ref": "#/$defs/nonneg", "description": "Slowest frame since the previous sample." }
+          } }
+      ] } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "jump" } } },
+      "then": { "properties": { "data": { "required": ["dist_m", "world", "walked_m"],
+        "properties": { "dist_m": { "$ref": "#/$defs/nonneg" }, "world": { "$ref": "#/$defs/vec3" }, "walked_m": { "$ref": "#/$defs/nonneg" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "mark" } } },
+      "then": { "properties": { "data": { "allOf": [
+        { "$ref": "#/$defs/pose" },
+        { "required": ["index", "since_confirm_m", "since_confirm_s"],
+          "properties": {
+            "index": { "type": "integer", "minimum": 1, "description": "1, 2, 3, ... in this walk check (4.6: right after the alignment, the corridor end, back at the start)." },
+            "since_confirm_m": { "type": "number", "description": "Walked since the last confirmed alignment." },
+            "since_confirm_s": { "type": "number" }
+          } }
+      ] } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "hand" } } },
+      "then": { "properties": { "data": {
+        "required": ["ratios", "curled", "span", "palm", "nearest", "nearest_m", "grabbing", "at_face", "spraying", "held"],
+        "properties": {
+          "ratios": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "(tip to wrist) / (knuckle to wrist) image length: index, middle, ring, pinky. Compare with hand_interaction.grab_curl_ratio / release_curl_ratio." },
+          "curled": { "type": "integer", "minimum": 0, "maximum": 4 },
+          "span": { "$ref": "#/$defs/nonneg", "description": "Wrist to middle knuckle as a share of the image width. Compare with near_face_span." },
+          "palm": { "$ref": "#/$defs/vec3_or_null", "description": "Palm centre in building coordinates (null: no depth on the hand)." },
+          "nearest": { "type": ["string", "null"] },
+          "nearest_m": { "type": ["number", "null"], "description": "Palm to the nearest object. Compare with grab_radius_m." },
+          "grabbing": { "type": "boolean" },
+          "at_face": { "type": "boolean" },
+          "spraying": { "type": "boolean" },
+          "held": { "type": ["string", "null"] }
+        } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "hand_action" } } },
+      "then": { "properties": { "data": { "required": ["kind", "target", "hold_s"],
+        "properties": { "kind": { "enum": ["grab", "use", "towel_on", "towel_off"] }, "target": { "type": ["string", "null"] }, "hold_s": { "type": "number" } } } } }
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+    "name": "FireDrill.Platform.Mobile.Display.Editor",
+    "rootNamespace": "FireDrill.Platform.Mobile.Display.Editor",
+    "references": [
+        "FireDrill.Core",
+        "FireDrill.Runtime",
+        "FireDrill.Platform.Mobile.Input",
+        "FireDrill.Platform.Mobile.Display",
+        "Unity.XR.CoreUtils",
+        "Unity.XR.ARCore",
+        "Unity.XR.Management",
+        "Unity.XR.Management.Editor"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

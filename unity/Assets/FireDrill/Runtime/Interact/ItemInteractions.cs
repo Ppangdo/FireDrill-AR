@@ -85,7 +85,7 @@ namespace FireDrill.Runtime
             foreach (var o in _objects.Values)
             {
                 if (!_view.Objects.TryGetValue(o.Id, out var v)) continue;
-                v.Go.transform.position = SceneBuilder.ToWorld(o.Pos);
+                v.Go.transform.position = _view.transform.TransformPoint(SceneBuilder.ToWorld(o.Pos));
                 v.Go.SetActive(true);
             }
         }
@@ -127,7 +127,7 @@ namespace FireDrill.Runtime
 
         private void Use(Intent intent)
         {
-            if (intent.TargetId == FireTarget) { Spray(intent.HoldSeconds); return; }
+            if (intent.TargetId == FireTarget) { Spray(intent.HoldSeconds ?? 0f); return; }
             var id = intent.TargetId;
             if (id == null || !_kinds.TryGetValue(id, out var kind)) { LastRefusal = "nothing to use: " + id; return; }
             if (!InRange(id, _rt.Pc.InteractRangeM)) return;
@@ -140,7 +140,7 @@ namespace FireDrill.Runtime
                     break;
                 case "faucet":
                     if (!Inventory.HasTowel) { LastRefusal = "no towel to wet"; break; }
-                    if (intent.HoldSeconds + 1e-4f < _rt.Pc.FaucetHoldS) { LastRefusal = "faucet hold too short"; break; }
+                    if (intent.HoldSeconds is float held && held + 1e-4f < _rt.Pc.FaucetHoldS) { LastRefusal = "faucet hold too short"; break; } // null (staff) = met
                     Inventory.WetTowel();
                     _recorder.Record(EventTypes.TowelWet);
                     TowelWetted?.Invoke();
@@ -246,17 +246,19 @@ namespace FireDrill.Runtime
             var f = _rig.Forward;
             var flat = new Vector3(f.X, 0, f.Z);
             flat = flat.sqrMagnitude > 1e-4f ? flat.normalized : Vector3.forward;
-            v.Go.transform.position = new Vector3(h.X, 0, h.Z) + flat * 0.4f + Vector3.up * (v.Go.transform.localScale.y / 2f);
+            var feet = new Vector3(h.X, 0, h.Z) + flat * 0.4f;
+            v.Go.transform.position = _view.transform.TransformPoint(feet + Vector3.up * (v.Go.transform.localScale.y / 2f));
             v.Go.SetActive(true);
         }
 
         private bool InRange(string id, float range)
         {
-            var pos = _view.Objects.TryGetValue(id, out var v) ? v.Go.transform.position : SceneBuilder.ToWorld(_objects[id].Pos);
+            var pos = _view.Objects.TryGetValue(id, out var v) ? _view.transform.InverseTransformPoint(v.Go.transform.position) : SceneBuilder.ToWorld(_objects[id].Pos);
             if (v != null && v.Go.TryGetComponent<Collider>(out var collider))
             {
                 var head = _rig.Head;
-                pos = collider.ClosestPoint(new Vector3(head.X, pos.y, head.Z));
+                var probe = _view.transform.TransformPoint(new Vector3(head.X, pos.y, head.Z));
+                pos = _view.transform.InverseTransformPoint(collider.ClosestPoint(probe));
             }
             float d = HorizontalDistance(pos);
             if (d <= range) return true;
