@@ -13,7 +13,10 @@
     "effects",
     "audio",
     "ui",
-    "npc"
+    "npc",
+    "tracking",
+    "interact",
+    "doors"
   ],
   "additionalProperties": false,
   "$defs": {
@@ -339,7 +342,8 @@
         "ws_ping_timeout_s",
         "ws_reconnect_s",
         "report_timeout_s",
-        "npc_timeout_s"
+        "npc_timeout_s",
+        "lost_abort_s"
       ],
       "additionalProperties": false,
       "properties": {
@@ -379,6 +383,10 @@
         "npc_timeout_s": {
           "$ref": "#/$defs/pos",
           "description": "client wait for /npc/react before the spare line (명세서 8장 3초)"
+        },
+        "lost_abort_s": {
+          "$ref": "#/$defs/pos",
+          "description": "v2 (INTERFACES I8): server connection lost longer than this during training ends the run (ABORT system, network). Keep it below the server runs.stale_s"
         }
       }
     },
@@ -386,7 +394,8 @@
       "type": "object",
       "required": [
         "bag_slots",
-        "extinguisher_capacity_s"
+        "extinguisher_capacity_s",
+        "spray_from_any_slot"
       ],
       "additionalProperties": false,
       "properties": {
@@ -396,6 +405,10 @@
         },
         "extinguisher_capacity_s": {
           "$ref": "#/$defs/pos"
+        },
+        "spray_from_any_slot": {
+          "type": "boolean",
+          "description": "v2 (INTERFACES I7): spray while an extinguisher is anywhere in the inventory (bag included). PC false, phone true"
         }
       }
     },
@@ -985,6 +998,79 @@
         "replan_s": {
           "$ref": "#/$defs/pos",
           "description": "follow_player re-plans the path this often"
+        }
+      }
+    },
+    "tracking": {
+      "type": "object",
+      "description": "v2 (INTERFACES I13, D7) tracking loss",
+      "required": [
+        "lost_grace_s"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "lost_grace_s": {
+          "$ref": "#/$defs/pos",
+          "description": "wait for ISpaceProvider.Ready to come back (TrackingHold) before ABORT (system, tracking_lost)"
+        }
+      }
+    },
+    "interact": {
+      "type": "object",
+      "description": "v2 (INTERFACES I7) button input checks",
+      "required": [
+        "button_handle_min_hold_s"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "button_handle_min_hold_s": {
+          "$ref": "#/$defs/nonneg",
+          "description": "minimum held_s of a handle button press; 0 = not checked"
+        }
+      }
+    },
+    "doors": {
+      "type": "object",
+      "description": "v2 (INTERFACES I8, L5 5.4) door passing. crossing moved here from mobile_runtime.json door_crossing",
+      "required": [
+        "open_by",
+        "crossing"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "open_by": {
+          "enum": [
+            "toggle",
+            "crossing"
+          ],
+          "description": "toggle: PC opens doors (ToggleDoor). crossing: phone, DOOR_OPEN when the head passes a closed door frame"
+        },
+        "crossing": {
+          "type": "object",
+          "required": [
+            "width_margin_m",
+            "rearm_distance_m",
+            "max_step_m",
+            "max_speed_mps"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "width_margin_m": {
+              "$ref": "#/$defs/nonneg",
+              "description": "extra margin on each side of the door width"
+            },
+            "rearm_distance_m": {
+              "$ref": "#/$defs/pos",
+              "description": "distance from the door centre before the same door counts again"
+            },
+            "max_step_m": {
+              "$ref": "#/$defs/pos",
+              "description": "a larger jump between samples is not a walk"
+            },
+            "max_speed_mps": {
+              "$ref": "#/$defs/pos"
+            }
+          }
         }
       }
     }

@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "button_press.schema.json",
+  "title": "Button press, POST /buttons/{button_id}/press body (docs/v2/INTERFACES.md I5, L2 5.2, L3 5.1). The response is $defs/response",
+  "type": "object",
+  "required": ["schema_version", "boot", "seq", "held_ms", "battery_pct", "fw"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "boot": {"type": "integer", "minimum": 1, "description": "boot number, +1 on every power-on. Duplicate key = (button_id, boot, seq)"},
+    "seq": {"type": "integer", "minimum": 1, "description": "+1 per press within one boot"},
+    "held_ms": {"type": "integer", "minimum": 0, "description": "held length; sent without release when it reaches button.max_hold_ms"},
+    "age_ms": {"type": "integer", "minimum": 0, "description": "optional: release (or hold limit) -> this send. Grows on resend"},
+    "prev_rtt_ms": {"type": "integer", "minimum": 0, "description": "optional: send -> response of the previous request. Latency measurement only"},
+    "battery_pct": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 100}, {"type": "null"}]},
+    "fw": {"type": "string", "maxLength": 32}
+  },
+  "$defs": {
+    "response": {
+      "type": "object",
+      "required": ["schema_version", "accepted", "routed", "press_id"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {"const": 1},
+        "accepted": {"const": true, "description": "always true on 2xx (I5 v1.2); routed tells whether it went to the phone"},
+        "routed": {"type": "boolean"},
+        "press_id": {"type": "string", "pattern": "^p_", "description": "made by the server"},
+        "reason": {"enum": ["unpaired", "no_active_run", "debounced", "device_offline", "too_old", "ambiguous"]}
+      },
+      "if": {"properties": {"routed": {"const": true}}},
+      "then": {"not": {"required": ["reason"]}},
+      "else": {"required": ["reason"]}
+    }
+  }
+}

@@ -40,6 +40,37 @@
     {"if": {"properties": {"type": {"const": "EXTINGUISH"}}}, "then": {"properties": {"data": {"required": ["phase", "duration", "success"]}}}},
     {"if": {"properties": {"type": {"const": "NPC_INTERACT"}}}, "then": {"properties": {"data": {"required": ["npc", "action"], "properties": {"action": {"enum": ["warn", "escort", "ignore"]}}}}}},
     {"if": {"properties": {"type": {"const": "BODY_STAGE"}}}, "then": {"properties": {"data": {"required": ["stage"]}}}},
-    {"if": {"properties": {"type": {"const": "ABORT"}}}, "then": {"properties": {"data": {"required": ["by"]}}}}
-  ]
+    {"if": {"properties": {"type": {"const": "ABORT"}}}, "then": {"properties": {"data": {"required": ["by"]}}}},
+
+    {"$comment": "v2 (INTERFACES I8): every field below is optional inside data. A missing field keeps the v1 meaning."},
+    {"if": {"properties": {"type": {"const": "RUN_START"}}}, "then": {"properties": {"data": {"properties": {
+      "floor_map_id": {"type": "string", "pattern": "^fm_"},
+      "floor_map_version": {"type": "integer", "minimum": 1},
+      "checkable_edges": {"type": "array", "items": {"type": "string", "pattern": "^e_"}, "description": "doors with a handle button"}
+    }}}}},
+    {"if": {"properties": {"type": {"enum": ["ALARM_PRESSED", "ELEVATOR_CALL", "PICKUP", "USE", "TOWEL_EQUIP", "TOWEL_WET", "HANDLE_CHECK", "EXTINGUISH"]}}},
+     "then": {"properties": {"data": {"$ref": "#/$defs/input_source"}}}},
+    {"if": {"properties": {"type": {"const": "DOOR_OPEN"}}}, "then": {"properties": {"data": {"properties": {
+      "source": {"const": "local"},
+      "checkable": {"type": "boolean", "description": "false = no handle button, not graded (D2). Missing reads as true"}
+    }}}}},
+    {"if": {"properties": {"type": {"const": "ABORT"}}}, "then": {"properties": {"data": {"properties": {
+      "by": {"enum": ["trainee", "staff", "system"]},
+      "reason": {"enum": ["trainee_request", "staff_request", "network", "tracking_lost"]}
+    }}}}}
+  ],
+  "$defs": {
+    "input_source": {
+      "$comment": "Where a manipulation came from (INTERFACES I7, I8). Missing source = local.",
+      "properties": {
+        "source": {"enum": ["local", "button", "staff"]},
+        "press_id": {"type": "string", "pattern": "^p_", "description": "button, staff"},
+        "dist_m": {"type": "number", "minimum": 0, "description": "horizontal head-to-target distance"},
+        "held_s": {"type": "number", "minimum": 0, "description": "button only"},
+        "server_time": {"type": "string", "description": "ISO 8601, button and staff only"}
+      },
+      "if": {"properties": {"source": {"enum": ["button", "staff"]}}, "required": ["source"]},
+      "then": {"required": ["press_id"]}
+    }
+  }
 }

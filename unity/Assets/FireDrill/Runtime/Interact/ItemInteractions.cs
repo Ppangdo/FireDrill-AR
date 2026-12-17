@@ -127,7 +127,7 @@ namespace FireDrill.Runtime
 
         private void Use(Intent intent)
         {
-            if (intent.TargetId == FireTarget) { Spray(intent.HoldSeconds); return; }
+            if (intent.TargetId == FireTarget) { Spray(intent.HoldSeconds ?? 0f); return; }
             var id = intent.TargetId;
             if (id == null || !_kinds.TryGetValue(id, out var kind)) { LastRefusal = "nothing to use: " + id; return; }
             if (!InRange(id, _rt.Pc.InteractRangeM)) return;
@@ -140,7 +140,7 @@ namespace FireDrill.Runtime
                     break;
                 case "faucet":
                     if (!Inventory.HasTowel) { LastRefusal = "no towel to wet"; break; }
-                    if (intent.HoldSeconds + 1e-4f < _rt.Pc.FaucetHoldS) { LastRefusal = "faucet hold too short"; break; }
+                    if (intent.HoldSeconds is float held && held + 1e-4f < _rt.Pc.FaucetHoldS) { LastRefusal = "faucet hold too short"; break; } // null (staff) = met
                     Inventory.WetTowel();
                     _recorder.Record(EventTypes.TowelWet);
                     TowelWetted?.Invoke();

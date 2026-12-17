@@ -23,6 +23,31 @@ Unity -batchmode -projectPath unity -runTests -testPlatform PlayMode -testResult
 
 `fire.json`·`scenario.json`·`zone_graph.json`을 바꾸면 `gen_golden.py`를 다시 돌려 `fire_demo.trace.json`을 갱신한다 (CI가 차이를 잡는다). C# 테스트 `FireEngineTests.MatchesReferenceModel_180s`가 이 파일과 비교한다.
 
+## v2 계약 (0단계, `docs/v2/INTERFACES.md` 확정안 v1.2)
+
+기능 없이 형식만 옮긴 것이다. 새 칸은 될 수 있는 대로 선택 칸이라 v1(PC 데모) 로그·요청이 그대로 통과한다. 시험은 `server/tests/test_contracts_v2.py`.
+
+| 경계 | 계약 파일 |
+| --- | --- |
+| I3, I4 맵 묶음·검사 | `schemas/map_bundle.schema.json`, `schemas/map_issue.schema.json`, `schemas/scenario.schema.json`의 선택 칸 `title`, `lighting` |
+| I5 버튼 신호 | `schemas/button_press.schema.json`, `schemas/button_heartbeat.schema.json` (요청 본문. 응답은 각 파일의 `$defs/response`) |
+| I10 레포트 조회 | `schemas/report_list.schema.json`(항목 `$defs/report_item`), `schemas/report_detail.schema.json`(I11 조작 기록 `$defs/press`, 항목 설명 `$defs/item_meta`, 재평가 `$defs/server_check`), `schemas/report_summary.schema.json` |
+| I12 학생 번호 형식 | `schemas/participant_code.schema.json` (받는 형식 `$defs/input`, 저장 형식 `$defs/stored`. `schemas.py`의 정규식과 같은지 시험이 본다) |
+| I8 이벤트 로그 | `schemas/log_event.schema.json`의 `data` 선택 칸 (`source`, `press_id`, `dist_m`, `held_s`, `server_time`, `checkable`, `floor_map_id`, `floor_map_version`, `checkable_edges`, ABORT `by`·`reason`) |
+
+다른 스키마를 `$ref`로 부르는 스키마(`map_bundle`, `report_detail`)는 `contracts/schemas/`의 파일을 파일 이름으로 찾는다(`referencing.Registry`, 시험의 `linked_validator`).
+
+### 맵 검사 code 목록 (v1, I3)
+
+`map_issue.code`는 아래 값만 쓴다. Python `ref_floor_map.py`, 서버, C# `FloorMapConverter`가 같은 code를 낸다. 바꾸려면 INTERFACES와 이 표, `map_issue.schema.json`을 같은 PR에서 고친다.
+
+| 묶음 | code |
+| --- | --- |
+| 기존 검사 | `edge_same_zone`, `edge_side_missing`, `no_exit`, `anchor_near_door` |
+| 새 검사 | `zone_unreachable`, `no_exit_path`, `edge_far_from_zones`, `zone_overlap`, `zone_type_unknown`, `door_handle_missing`, `baseline_short`, `spawn_outside` |
+| 묶음 검사 | `bundle_floor_mismatch`, `file_missing`, `file_unlisted` |
+| 스키마 위반 | `schema_invalid` (`path`에 위반 위치) |
+
 ## 1단계(Core) 구현 메모
 
 명세서·`measure` 문장에 정해져 있지 않아 구현에서 고른 것. 바꾸려면 `Core/` 코드와 테스트를 함께 고친다.
