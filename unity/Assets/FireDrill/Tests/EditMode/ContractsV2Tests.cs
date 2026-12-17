@@ -1,6 +1,9 @@
 using System;
 using System.Linq;
+using FireDrill.Core;
 using FireDrill.Runtime;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
 namespace FireDrill.Tests
@@ -32,6 +35,37 @@ namespace FireDrill.Tests
             var a = new Intent(IntentKind.Abort, by: AbortBy.System, reason: AbortReason.TrackingLost);
             Assert.AreEqual(AbortBy.System, a.By);
             Assert.AreEqual(AbortReason.TrackingLost, a.Reason);
+        }
+
+        [Test]
+        public void ScenarioWithoutV2FieldsStaysV1()
+        {
+            var s = CoreTestData.Scenario();
+            Assert.IsNull(s.Title);
+            Assert.IsNull(s.Lighting);
+            var written = JObject.Parse(FireDrillJson.Serialize(s));
+            Assert.IsFalse(written.ContainsKey("title"), "the schema does not allow a null title");
+            Assert.IsFalse(written.ContainsKey("lighting"), "the schema does not allow a null lighting");
+        }
+
+        [Test]
+        public void ScenarioReadsOptionalTitleAndLighting()
+        {
+            var json = JObject.Parse(FireDrillJson.Serialize(CoreTestData.Scenario()));
+            json["title"] = "본관 3층 화재";
+            json["lighting"] = new JObject { ["mode"] = "night", ["camera_brightness"] = 0.3 };
+            var s = FireDrillJson.Deserialize<Scenario>(json.ToString());
+            Assert.AreEqual("본관 3층 화재", s.Title);
+            Assert.AreEqual(Scenario.LightingMode.Night, s.Lighting.Mode);
+            Assert.AreEqual(0.3f, s.Lighting.CameraBrightness.Value, 1e-6f);
+
+            json["lighting"] = new JObject { ["mode"] = "day" };
+            s = FireDrillJson.Deserialize<Scenario>(json.ToString());
+            Assert.AreEqual(Scenario.LightingMode.Day, s.Lighting.Mode);
+            Assert.IsNull(s.Lighting.CameraBrightness);
+
+            json["lighting"] = new JObject { ["camera_brightness"] = 0.3 };
+            Assert.Throws<JsonSerializationException>(() => FireDrillJson.Deserialize<Scenario>(json.ToString()), "mode is required");
         }
 
         [Test]

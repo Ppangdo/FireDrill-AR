@@ -436,6 +436,19 @@ def test_press_response_accepted_is_always_true():
         api.ButtonPressResponse(accepted=False, routed=False, press_id="p_1", reason="too_old")
 
 
+def test_press_response_without_none_matches_schema():
+    v = sub("button_press", "response")
+    ok(v, api.ButtonPressResponse(routed=True, press_id="p_1").model_dump(exclude_none=True))
+    ok(v, api.ButtonPressResponse(routed=False, press_id="p_1", reason="unpaired").model_dump(exclude_none=True))
+    bad(v, api.ButtonPressResponse(routed=True, press_id="p_1").model_dump())  # "reason": null is not in the contract
+
+
+@pytest.mark.parametrize("routed, reason", [(True, "too_old"), (False, None)])
+def test_staff_press_reason_iff_not_routed(routed, reason):
+    with pytest.raises(pydantic.ValidationError):
+        api.StaffPressResponse(server_time="t", routed=routed, press_id="p_1", reason=reason)
+
+
 def test_participant_range_lives_in_mobile_runtime():
     """INTERFACES v1.2 #19: one place for phone and server (values: decision X5)."""
     mobile = load(CONFIG / "mobile_runtime.json")

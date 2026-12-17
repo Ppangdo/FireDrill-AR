@@ -338,7 +338,13 @@ class ButtonPressRequest(Strict):
     fw: str = Field(max_length=32)
 
 
+def _check_press_reason(routed: bool, reason: str | None) -> None:
+    if routed == (reason is not None):
+        raise ValueError("reason is set exactly when routed is false")
+
+
 class ButtonPressResponse(Strict):
+    """Send with exclude_none: the JSON Schema has no reason field when routed is true."""
     schema_version: SchemaVersion = 1
     accepted: Literal[True] = True  # always true on 2xx; routed tells whether it went to the phone
     routed: bool
@@ -347,8 +353,7 @@ class ButtonPressResponse(Strict):
 
     @model_validator(mode="after")
     def _reason_iff_not_routed(self):
-        if self.routed == (self.reason is not None):
-            raise ValueError("reason is set exactly when routed is false")
+        _check_press_reason(self.routed, self.reason)
         return self
 
 
@@ -378,11 +383,17 @@ class StaffPressRequest(Strict):
 
 
 class StaffPressResponse(Strict):
+    """Send with exclude_none, like ButtonPressResponse."""
     schema_version: SchemaVersion = 1
     server_time: str
     routed: bool
     press_id: str = Field(pattern=PressIdPattern)
     reason: PressReason | None = None
+
+    @model_validator(mode="after")
+    def _reason_iff_not_routed(self):
+        _check_press_reason(self.routed, self.reason)
+        return self
 
 
 class ButtonPairRequest(Strict):
