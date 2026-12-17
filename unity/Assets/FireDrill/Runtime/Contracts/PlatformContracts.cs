@@ -40,7 +40,8 @@ namespace FireDrill.Runtime
         public readonly float? HoldSeconds;
         /// <summary>Default Local. Button and Staff skip the range check and the pickup wait (L5).</summary>
         public readonly InputSource Source;
-        /// <summary>I6 press_id. Button and Staff only.</summary>
+        /// <summary>I6 press_id. Button and Staff only. One press can raise two intents (towel: Grab, then TowelToggle),
+        /// so L5 detects a duplicate by (PressId, Kind), never by PressId alone.</summary>
         public readonly string PressId;
         /// <summary>I6 server_time (ISO 8601). Button and Staff only.</summary>
         public readonly string ServerTime;
@@ -133,7 +134,10 @@ namespace FireDrill.Runtime
         }
     }
 
-    /// <summary>Result of Prepare/Begin. Reason when not Ok: map_invalid, scenario_missing, not_prepared, wrong_state.</summary>
+    /// <summary>Result of Prepare/Begin. Failures are returned, never thrown. Reason when not Ok:
+    /// wrong_state (not in Calibration), scenario_missing (ctx scenario is not the bundle's),
+    /// map_invalid (an id not in the graph, or a checkable edge that is not a door),
+    /// not_prepared (Begin without Prepare), not_ready (Begin while ISpaceProvider.Ready is false).</summary>
     public readonly struct LifecycleResult
     {
         public readonly bool Ok;

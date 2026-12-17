@@ -434,3 +434,9 @@ def test_staff_buttons_and_ui_config():
 def test_press_response_accepted_is_always_true():
     with pytest.raises(pydantic.ValidationError):
         api.ButtonPressResponse(accepted=False, routed=False, press_id="p_1", reason="too_old")
+
+
+def test_participant_range_lives_in_mobile_runtime():
+    """INTERFACES v1.2 #19: one place for phone and server (values: decision X5)."""
+    mobile = load(CONFIG / "mobile_runtime.json")
+    assert mobile["participant"] == {"max_grade": 3, "max_class": 20, "max_number": 60}
