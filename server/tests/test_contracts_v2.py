@@ -1,4 +1,4 @@
-"""v2 stage 0 (docs/v2/INTERFACES.md v1.1): the new contract shapes accept the examples
+"""v2 stage 0 (docs/v2/INTERFACES.md v1.2): the new contract shapes accept the examples
 in INTERFACES and reject what INTERFACES rules out. The v1 contracts keep passing in
 test_contracts.py and test_server.py."""
 from __future__ import annotations
@@ -509,3 +509,17 @@ def test_staff_devices_kind():
     api.StaffDevicesResponse.model_validate({"server_time": "t", "devices": [item, dict(item, kind="web")]})
     with pytest.raises(pydantic.ValidationError):
         api.StaffDevicesResponse.model_validate({"server_time": "t", "devices": [dict(item, kind="tablet")]})
+
+
+# ---- I12 / D6 student number: one regex in schemas.py and in JSON Schema ------
+
+def test_participant_code_regex_is_the_same_in_python_and_json_schema():
+    defs = load(SCHEMAS / "participant_code.schema.json")["$defs"]
+    assert defs["input"]["pattern"] == api.PARTICIPANT_CODE_INPUT
+    assert defs["stored"]["pattern"] == api.PARTICIPANT_CODE
+
+
+@pytest.mark.parametrize("code, valid", [("2-3-7", True), (" 02 - 3 - 07 ", True), ("2-3", False),
+                                         ("2-3-777", False), ("a-3-7", False), ("", False)])
+def test_participant_code_input_schema(code, valid):
+    (ok if valid else bad)(validator("participant_code"), code)
