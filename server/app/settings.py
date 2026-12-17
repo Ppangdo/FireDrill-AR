@@ -8,6 +8,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field as PydanticField
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
@@ -16,7 +17,7 @@ REPO_DIR = SERVER_DIR.parent
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=SERVER_DIR / ".env", env_file_encoding="utf-8", extra="ignore",
+        env_file=SERVER_DIR / ".env", env_file_encoding="utf-8", extra="ignore", populate_by_name=True,
     )
 
     anthropic_api_key: str = ""
@@ -38,6 +39,28 @@ class Settings(BaseSettings):
     report_timeout_s: float = 10.0
 
     ws_ping_interval_s: float = 2.0
+
+    # L2/L3 physical button transport.
+    button_tokens_raw: str = PydanticField(default="", validation_alias="BUTTON_TOKENS")
+    button_debounce_s: float = 1.0
+    button_heartbeat_s: float = 30.0
+    button_max_press_age_ms: int = 3000
+    button_ack_timeout_s: float = 2.0
+    button_max_latency_ms: int = 500
+
+    @cached_property
+    def button_tokens(self) -> dict[str, str]:
+        """token -> button_id"""
+        out: dict[str, str] = {}
+        for pair in self.button_tokens_raw.split(","):
+            pair = pair.strip()
+            if not pair:
+                continue
+            button, sep, token = pair.partition(":")
+            if not sep or not button.strip() or not token.strip():
+                raise ValueError(f"BUTTON_TOKENS entry must be button_id:token, got {pair!r}")
+            out[token.strip()] = button.strip()
+        return out
 
     config_dir: Path = REPO_DIR / "unity" / "Assets" / "FireDrill" / "Config"
     prompts_dir: Path = SERVER_DIR / "prompts"
