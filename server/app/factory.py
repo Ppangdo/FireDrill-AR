@@ -220,6 +220,14 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
     def staff_page():
         return FileResponse(settings.static_dir / "staff.html", media_type="text/html; charset=utf-8")
 
+    @app.get("/staff/v2-preview", dependencies=auth)
+    def staff_v2_preview_page():
+        return FileResponse(settings.static_dir / "staff_v2_preview.html", media_type="text/html; charset=utf-8")
+
+    @app.get("/staff/reports-preview", dependencies=auth)
+    def staff_reports_preview_page():
+        return FileResponse(settings.static_dir / "reports_preview.html", media_type="text/html; charset=utf-8")
+
     @app.get("/staff/devices", dependencies=auth)
     def staff_devices():
         return {"schema_version": 1, "devices": hub.snapshot(sorted(set(settings.tokens.values())))}

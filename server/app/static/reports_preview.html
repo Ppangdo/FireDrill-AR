@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>레포트 뷰어 미리보기</title>
+  <style>
+    :root { font:16px/1.5 system-ui,sans-serif; color:#202b3c; background:#f2f5f9 } *{box-sizing:border-box} body{margin:0}
+    header,main{max-width:70rem;margin:auto;padding:1rem} header{display:flex;justify-content:space-between;background:#fff;border-bottom:1px solid #dce3ec}
+    .card{background:#fff;border:1px solid #dce3ec;border-radius:.7rem;padding:1rem;margin:.8rem 0} table{width:100%;border-collapse:collapse} th,td{text-align:left;padding:.6rem;border-bottom:1px solid #e3e8ef}
+    button{font:inherit;padding:.45rem .7rem;border:1px solid #aab6c6;border-radius:.4rem;background:white;cursor:pointer} .muted{color:#596579}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:.8rem} @media(max-width:700px){.grid{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header><h1>훈련 레포트</h1><a id="staff-link" href="/staff/v2-preview">교관 화면으로</a></header>
+  <main>
+    <section class="card"><label>맵 <select><option>전체 맵</option><option>본관 3층</option></select></label> <label>기간 <input type="date" value="2026-12-17"></label></section>
+    <section class="card"><h2>반·학생</h2><table><thead><tr><th>반</th><th>학생</th><th>훈련 횟수</th><th>최근 결과</th><th>점수</th></tr></thead><tbody><tr><td>2학년 3반</td><td>2-3-07</td><td>3</td><td>탈출 성공</td><td><span class="score">82%</span></td></tr><tr><td>2학년 3반</td><td>2-3-10</td><td>1</td><td>중단</td><td>—</td></tr></tbody></table><button id="hide-score" aria-pressed="false">점수 가리기</button></section>
+    <section class="card"><h2>레포트 상세 · run_demo_1</h2><p>학번 2-3-07 · 본관 3층 v2 · 탈출 성공 · 82%</p><div class="grid"><div><h3>이동 경로</h3><svg viewBox="0 0 100 60" role="img" aria-label="가짜 맵 위의 이동 경로" style="width:100%;background:#f7fafc"><rect x="5" y="10" width="40" height="40" fill="#e7efff" stroke="#5676ad"/><rect x="45" y="20" width="50" height="20" fill="#edf8ee" stroke="#6b9871"/><polyline points="15,30 35,30 55,30 85,30" fill="none" stroke="#d54" stroke-width="2"/></svg></div><div><h3>평가 요약</h3><p>서버 재계산: match</p><p>교관 대신 누르기: 1회</p><p>버튼 기록: ACK 반영됨</p></div></div></section>
+  </main>
+  <script>
+    document.querySelector("#hide-score").addEventListener("click",(event)=>{const hidden=event.currentTarget.getAttribute("aria-pressed")!=="true";event.currentTarget.setAttribute("aria-pressed",String(hidden));document.querySelectorAll(".score").forEach((item)=>item.hidden=hidden);});
+    const token = new URLSearchParams(location.search).get("token");
+    if (token) document.querySelector("#staff-link").href += `?token=${encodeURIComponent(token)}`;
+  </script>
+</body>
+</html>
