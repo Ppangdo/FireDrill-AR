@@ -1,0 +1,8 @@
+Get-Content : 'contracts/examples/scan/roomplan_min.json' 경로는 존재하지 않으므로 찾을 수 없습니다.
+위치 줄:16 문자:23
++ ... :Out.Write((Get-Content -Raw -Encoding utf8 -LiteralPath 'contracts/e ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : ObjectNotFound: (contracts/examp...omplan_min.json:String) [Get-Content], ItemNotFoundEx 
+   ception
+    + FullyQualifiedErrorId : PathNotFound,Microsoft.PowerShell.Commands.GetContentCommand
+ 
