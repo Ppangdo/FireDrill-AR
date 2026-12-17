@@ -440,3 +440,48 @@ def test_participant_range_lives_in_mobile_runtime():
     """INTERFACES v1.2 #19: one place for phone and server (values: decision X5)."""
     mobile = load(CONFIG / "mobile_runtime.json")
     assert mobile["participant"] == {"max_grade": 3, "max_class": 20, "max_number": 60}
+
+
+# ---- I10: the Python models and the JSON Schemas are the same shape -----------
+
+def _list_doc() -> dict:
+    return {"schema_version": 1, "server_time": "t", "reports": [
+        report_item(),
+        report_item(run_id="r2", floor_map_id=None, floor_map_version=None, ended_at=None, outcome=None,
+                    total_pct=None, grades=None, server_check_status=None, closed_by="stale")]}
+
+
+@pytest.mark.parametrize("name, model, doc", [
+    ("report_list", "ReportListResponse", _list_doc()),
+    ("report_detail", "ReportDetailResponse", detail()),
+    ("report_detail", "ReportDetailResponse", dict(detail(), evaluation=None, report_text=None, server_check=None)),
+    ("report_summary", "ReportSummaryResponse", summary()),
+])
+def test_report_examples_pass_schema_and_model(name, model, doc):
+    ok(linked_validator(name), doc)
+    getattr(api, model).model_validate(doc)
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: d["run"].pop("session_id"),
+    lambda d: d["run"].update(state="cancelled"),
+    lambda d: d["run"].update(total_pct=82),
+    lambda d: d["items_meta"][0].pop("guideline"),
+    lambda d: d["report_text"].pop("model"),
+    lambda d: d["staff_inputs"][0].update(target="o_towel"),
+    lambda d: d["button_log"][0].update(state="lost"),
+    lambda d: d["button_log"][0].pop("ack_received_at"),
+    lambda d: d["button_log"][0].pop("latency_ms"),
+    lambda d: d["server_check"].update(status="unknown"),
+    lambda d: d["path"].append([1.0, 2.0, "z_a"]),
+])
+def test_report_detail_model_rejects_what_the_schema_rejects(change):
+    d = detail()
+    change(d)
+    bad(linked_validator("report_detail"), d)
+    with pytest.raises(pydantic.ValidationError):
+        api.ReportDetailResponse.model_validate(d)
+
+
+def test_report_button_log_reuses_press_record():
+    assert issubclass(api.ReportButtonLogItem, api.PressRecord)

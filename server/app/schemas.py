@@ -4,7 +4,8 @@ Every request/response body carries schema_version = 1 (v2 POST /sessions: 2).
 
 v2 (docs/v2/INTERFACES.md v1.2, stage 0): models for I5, I6, I11, I12 are shapes only.
 New fields on existing models are optional so v1 (PC demo) requests and messages are unchanged.
-I3/I4/I10 bodies are JSON Schemas in contracts/schemas/ (map_bundle, map_issue, report_*).
+The I3/I4 bundle body is a JSON Schema (contracts/schemas/map_bundle). The I10 models here have the same
+shape as contracts/schemas/report_*.schema.json; a test runs the same examples through both.
 """
 from __future__ import annotations
 
@@ -449,6 +450,148 @@ class StaffUiConfigResponse(Strict):
     server_time: str
     web: dict[str, Any]
     buttons: UiConfigButtons
+
+
+# ---- I10 reports (same shapes as contracts/schemas/report_*.schema.json) ------
+
+ServerCheckStatus = Literal["match", "mismatch", "missing_events", "error", "pending"]
+
+
+class ReportListItem(Strict):
+    run_id: str = Field(min_length=1)
+    participant_code: str = Field(max_length=16)
+    floor_map_id: str | None = Field(pattern=r"^fm_")  # null: v1 (PC demo) run
+    floor_map_version: int | None = Field(ge=1)
+    scenario_id: str
+    attempt: int = Field(ge=1)
+    started_at: str = Field(min_length=1)
+    ended_at: str | None
+    outcome: Outcome | None
+    total_pct: int | None = Field(ge=0, le=100)
+    grades: dict[str, Grade] | None
+    staff_input_count: int = Field(ge=0)
+    server_check_status: ServerCheckStatus | None
+    closed_by: ClosedBy | None
+
+
+class ReportListResponse(Strict):
+    """GET /reports. Not paged; cancelled runs are not listed."""
+    schema_version: SchemaVersion = 1
+    server_time: str = Field(min_length=1)
+    reports: list[ReportListItem]
+
+
+class ReportAbort(Strict):
+    by: Literal["trainee", "staff", "system"]
+    reason: Literal["trainee_request", "staff_request", "network", "tracking_lost"] | None
+
+
+class ReportRun(Strict):
+    run_id: str = Field(min_length=1)
+    session_id: str = Field(min_length=1)
+    participant_code: str = Field(max_length=16)
+    device_id: str = Field(min_length=1)
+    floor_map_id: str | None = Field(pattern=r"^fm_")
+    floor_map_version: int | None = Field(ge=1)
+    scenario_id: str
+    attempt: int = Field(ge=1)
+    started_at: str = Field(min_length=1)
+    ended_at: str | None
+    state: Literal["active", "finished", "closed"]  # cancelled runs give 404
+    outcome: Outcome | None
+    abort: ReportAbort | None
+    closed_by: ClosedBy | None
+
+
+class ReportItemMeta(Strict):
+    id: str
+    name: str
+    weight: float = Field(ge=0)
+    mvp: bool
+    rule_ref: str
+    guideline: str
+
+
+class ReportDetailText(ReportText):
+    model: str
+    fallback_used: bool
+
+
+class ReportStaffInput(Strict):
+    t: float = Field(ge=0)
+    type: str
+    target_id: str | None = Field(pattern=r"^(o_|e_)")
+    press_id: str = Field(pattern=PressIdPattern)
+
+
+class ReportButtonLogItem(PressRecord):
+    latency_ms: float | None = Field(ge=0)
+
+
+class ServerCheckDiff(Strict):
+    item: str
+    phone: Any
+    server: Any
+
+
+class ServerCheck(BaseModel):
+    """Open, like the JSON Schema: L2 may add its own detail fields."""
+    model_config = ConfigDict(extra="allow")
+    status: ServerCheckStatus
+    diff: list[ServerCheckDiff]
+
+
+class ReportDetailResponse(Strict):
+    """GET /reports/{run_id}."""
+    schema_version: SchemaVersion = 1
+    server_time: str = Field(min_length=1)
+    run: ReportRun
+    evaluation: EvaluationResult | None
+    items_meta: list[ReportItemMeta]
+    report_text: ReportDetailText | None
+    path: list[tuple[float, float, float, str | None]]
+    staff_inputs: list[ReportStaffInput]
+    button_log: list[ReportButtonLogItem]
+    server_check: ServerCheck | None
+
+
+class ReportOutcomes(Strict):
+    escaped: int = Field(ge=0)
+    rescued: int = Field(ge=0)
+    failed: int = Field(ge=0)
+    timeout: int = Field(ge=0)
+    aborted: int = Field(ge=0)
+
+
+class ReportTotalPct(Strict):
+    avg: float | None
+    min: float | None
+    max: float | None
+
+
+class ReportSummaryItem(Strict):
+    id: str
+    graded_n: int = Field(ge=0)
+    na_n: int = Field(ge=0)
+    avg_ratio: float | None = Field(ge=0, le=1)
+    good_n: int = Field(ge=0)
+    normal_n: int = Field(ge=0)
+    poor_n: int = Field(ge=0)
+
+
+class ReportSummaryResponse(Strict):
+    """GET /reports/summary."""
+    schema_version: SchemaVersion = 1
+    server_time: str = Field(min_length=1)
+    basis: Literal["latest", "all"]
+    student_count: int = Field(ge=0)
+    run_count: int = Field(ge=0)
+    floor_map_ids: list[str]
+    outcomes: ReportOutcomes
+    total_pct: ReportTotalPct
+    items_meta: list[ReportItemMeta]
+    items: list[ReportSummaryItem]
+    most_missed: list[str]
 
 
 class CloseRunResponse(Strict):
