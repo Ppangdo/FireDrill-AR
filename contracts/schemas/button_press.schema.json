@@ -22,7 +22,7 @@
       "additionalProperties": false,
       "properties": {
         "schema_version": {"const": 1},
-        "accepted": {"type": "boolean"},
+        "accepted": {"const": true, "description": "always true on 2xx (I5 v1.2); routed tells whether it went to the phone"},
         "routed": {"type": "boolean"},
         "press_id": {"type": "string", "pattern": "^p_", "description": "made by the server"},
         "reason": {"enum": ["unpaired", "no_active_run", "debounced", "device_offline", "too_old", "ambiguous"]}

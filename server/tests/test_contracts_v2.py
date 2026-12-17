@@ -170,6 +170,7 @@ def test_button_press():
         ok(r, {"schema_version": 1, "accepted": True, "routed": False, "press_id": "p_2", "reason": reason})
     bad(r, {"schema_version": 1, "accepted": True, "routed": False, "press_id": "p_2"})
     bad(r, {"schema_version": 1, "accepted": True, "routed": True, "press_id": "p_2", "reason": "too_old"})
+    bad(r, {"schema_version": 1, "accepted": False, "routed": False, "press_id": "p_2", "reason": "too_old"})  # v1.2
 
 
 def test_button_heartbeat():
@@ -208,6 +209,20 @@ def test_report_list():
     bad(v, {"schema_version": 1, "server_time": "x", "reports": [item]})
 
 
+def press(**kw) -> dict:
+    """I11 press record (INTERFACES v1.2)."""
+    p = {"press_id": "p_1", "source": "staff", "button_id": None, "target_id": "o_ext_1",
+         "received_at": "2026-12-13T10:01:00Z", "routed": True, "reason": None,
+         "ack": {"result": "applied", "reason": None, "t": 30.5},
+         "ack_received_at": "2026-12-13T10:01:00.2Z", "state": "applied"}
+    p.update(kw)
+    return p
+
+
+ITEM_META = {"id": "door_check", "name": "문 손잡이 확인", "weight": 10, "mvp": True, "rule_ref": "FIRE-04",
+             "guideline": "문을 열기 전 손등으로 손잡이를 만져 봅니다."}
+
+
 def detail() -> dict:
     evaluation = {"schema_version": 1, "run_id": "r1", "outcome": "escaped", "total_pct": 82, "elapsed_s": 200.0,
                   "items": [{"id": "door_check", "grade": "good", "points": 10, "max": 10,
@@ -215,25 +230,24 @@ def detail() -> dict:
                   "timeline": [{"t": 1.0, "c_head": 0.0, "zone": "z_lab_302"}], "weak_zones": []}
     return {
         "schema_version": 1, "server_time": "2026-12-13T10:05:00Z",
-        "run": report_item(session_id="s1", device_id="phone-02", state="closed", closed_by="staff",
-                           abort={"by": "staff", "reason": "staff_request"}),
+        "run": {"run_id": "r1", "session_id": "s1", "participant_code": "2-3-7", "device_id": "phone-02",
+                "floor_map_id": "fm_demo_3f", "floor_map_version": 2, "scenario_id": "s_demo_fire", "attempt": 1,
+                "started_at": "2026-12-13T10:00:00Z", "ended_at": "2026-12-13T10:04:00Z", "state": "closed",
+                "outcome": "aborted", "abort": {"by": "staff", "reason": "staff_request"}, "closed_by": "staff"},
         "evaluation": evaluation,
-        "items_meta": [{"id": "door_check", "name": "문 손잡이 확인", "rule_ref": "FIRE-04",
-                        "text": {"good": "g", "improve": "i", "guideline": "l"}}],
+        "items_meta": [dict(ITEM_META)],
         "report_text": {"summary": "요약", "items": [{"id": "door_check", "good": "g", "improve": "", "guideline": "l"}],
-                        "fallback_used": False},
+                        "model": "fake", "fallback_used": False},
         "path": [[1.0, 6.0, 13.0, "z_lab_302"], [2.0, 6.1, 13.2, None]],
-        "staff_inputs": [{"t": 30.5, "type": "PICKUP", "target": "o_ext_1", "press_id": "p_1"}],
+        "staff_inputs": [{"t": 30.5, "type": "TOWEL_EQUIP", "target_id": "o_towel", "press_id": "p_1"}],
         "button_log": [
-            {"press_id": "p_1", "source": "staff", "button_id": None, "target_id": "o_ext_1",
-             "received_at": "2026-12-13T10:01:00Z", "routed": True, "reason": None,
-             "ack": {"at": "2026-12-13T10:01:00.2Z", "result": "applied", "reason": None, "t": 30.5},
-             "state": "applied", "latency_ms": 180},
-            {"press_id": "p_2", "source": "button", "button_id": "btn_door_lab", "target_id": "e_lab_corr",
-             "received_at": "2026-12-13T10:02:00Z", "routed": False, "reason": "debounced", "ack": None,
-             "state": "none", "latency_ms": None}],
-        "server_check": {"status": "mismatch", "diff": [{"item": "total_pct", "phone": 82, "server": 76}],
-                         "missing_seq": [], "checked_last_seq": 412, "ref_eval": "0123456789ab", "meta_mismatch": []},
+            dict(press(), latency_ms=180),
+            dict(press(press_id="p_2", source="button", button_id="btn_door_lab", target_id="e_lab_corr",
+                       routed=False, reason="debounced", ack=None, ack_received_at=None, state="none"), latency_ms=None),
+            dict(press(press_id="p_3", source="button", button_id="btn_spare", target_id=None, routed=False,
+                       reason="unpaired", ack=None, ack_received_at=None, state="none"), latency_ms=None)],
+        "server_check": {"status": "mismatch", "diff": [{"item": "total_pct", "phone": 82, "server": 76},
+                                                        {"item": "door_check", "phone": "good", "server": "poor"}]},
     }
 
 
@@ -242,20 +256,27 @@ def test_report_detail():
     ok(v, detail())
     d = detail()
     d.update(evaluation=None, report_text=None, server_check=None)
-    d["run"]["abort"] = None
+    d["run"].update(abort=None, outcome=None, ended_at=None, state="active", closed_by=None)
     ok(v, d)
     d = detail()
     d["run"]["abort"] = {"by": "staff", "reason": None}      # v1 ABORT has no reason
+    d["server_check"] = {"status": "pending", "diff": []}
     ok(v, d)
 
 
 @pytest.mark.parametrize("change", [
     lambda d: d["run"].pop("session_id"),
     lambda d: d["run"].update(state="cancelled"),
-    lambda d: d["run"].update(unknown=1),
+    lambda d: d["run"].update(total_pct=82),                        # not a run field in v1.2
+    lambda d: d["items_meta"][0].pop("guideline"),
+    lambda d: d["report_text"].pop("model"),
+    lambda d: d["staff_inputs"][0].update(target="o_towel"),        # v1.2: target_id
     lambda d: d["button_log"][0].update(state="lost"),
-    lambda d: d["button_log"][0]["ack"].update(result="ok"),
+    lambda d: d["button_log"][0].pop("ack_received_at"),
+    lambda d: d["button_log"][0]["ack"].update(at="2026-12-13T10:01:00Z"),  # v1.2: ack_received_at, not ack.at
+    lambda d: d["button_log"][0].pop("latency_ms"),
     lambda d: d["server_check"].update(status="unknown"),
+    lambda d: d["server_check"]["diff"].append({"path": "items[3].grade", "phone": "good", "server": "poor"}),
     lambda d: d["path"].append([1.0, 2.0, "z_a"]),
     lambda d: d["evaluation"].pop("outcome"),
 ])
@@ -265,18 +286,30 @@ def test_report_detail_rejects(change):
     bad(linked_validator("report_detail"), d)
 
 
+def summary() -> dict:
+    return {"schema_version": 1, "server_time": "2026-12-13T10:05:00Z", "basis": "latest",
+            "student_count": 28, "run_count": 28, "floor_map_ids": ["fm_3f"],
+            "outcomes": {"escaped": 20, "rescued": 1, "failed": 3, "timeout": 2, "aborted": 2},
+            "total_pct": {"avg": 68.4, "min": 20, "max": 100},
+            "items_meta": [dict(ITEM_META)],
+            "items": [{"id": "door_check", "graded_n": 24, "na_n": 2, "avg_ratio": 0.42,
+                       "good_n": 8, "normal_n": 4, "poor_n": 12}],
+            "most_missed": ["door_check", "nose_mouth"]}                         # INTERFACES v1.2 I10 example
+
+
 def test_report_summary():
-    v = validator("report_summary")
-    s = {"schema_version": 1, "server_time": "2026-12-13T10:05:00Z", "basis": "latest",
-         "runs": 28, "participants": 28,
-         "outcomes": {"escaped": 20, "rescued": 3, "failed": 2, "timeout": 1, "aborted": 2},
-         "total_pct": {"mean": 71.4, "min": 12, "max": 100},
-         "items": [{"id": "door_check", "mean_ratio": 0.55, "graded_n": 26, "na_n": 2, "good": 10, "normal": 4, "poor": 12}],
-         "most_missed": ["door_check", "nose_mouth", "alert"]}                     # L2 4.6 example
-    ok(v, s)
-    ok(v, dict(s, runs=0, participants=0, total_pct={"mean": None, "min": None, "max": None}, items=[], most_missed=[]))
-    bad(v, dict(s, basis="first"))
-    bad(v, dict(s, outcomes={"escaped": 1}))
+    v = linked_validator("report_summary")
+    ok(v, summary())
+    ok(v, dict(summary(), student_count=0, run_count=0, floor_map_ids=[],
+               total_pct={"avg": None, "min": None, "max": None}, items=[], most_missed=[]))
+    bad(v, dict(summary(), basis="first"))
+    bad(v, dict(summary(), outcomes={"escaped": 1}))
+    s = summary()
+    s.pop("student_count")
+    bad(v, dict(s, participants=28))                                            # v1.2 names, not L2's old ones
+    s = summary()
+    s["items"][0]["good"] = s["items"][0].pop("good_n")
+    bad(v, s)
 
 
 # ---- schemas.py models (I5, I6, I11, I12, errors) -----------------------------

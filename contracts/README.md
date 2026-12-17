@@ -23,7 +23,7 @@ Unity -batchmode -projectPath unity -runTests -testPlatform PlayMode -testResult
 
 `fire.json`·`scenario.json`·`zone_graph.json`을 바꾸면 `gen_golden.py`를 다시 돌려 `fire_demo.trace.json`을 갱신한다 (CI가 차이를 잡는다). C# 테스트 `FireEngineTests.MatchesReferenceModel_180s`가 이 파일과 비교한다.
 
-## v2 계약 (0단계, `docs/v2/INTERFACES.md` 확정안 v1.1)
+## v2 계약 (0단계, `docs/v2/INTERFACES.md` 확정안 v1.2)
 
 기능 없이 형식만 옮긴 것이다. 새 칸은 될 수 있는 대로 선택 칸이라 v1(PC 데모) 로그·요청이 그대로 통과한다. 시험은 `server/tests/test_contracts_v2.py`.
 
@@ -31,7 +31,7 @@ Unity -batchmode -projectPath unity -runTests -testPlatform PlayMode -testResult
 | --- | --- |
 | I3, I4 맵 묶음·검사 | `schemas/map_bundle.schema.json`, `schemas/map_issue.schema.json`, `schemas/scenario.schema.json`의 선택 칸 `title`, `lighting` |
 | I5 버튼 신호 | `schemas/button_press.schema.json`, `schemas/button_heartbeat.schema.json` (요청 본문. 응답은 각 파일의 `$defs/response`) |
-| I10 레포트 조회 | `schemas/report_list.schema.json`(항목 `$defs/report_item`), `schemas/report_detail.schema.json`(누름 기록 `$defs/press_log`, 재평가 `$defs/server_check`), `schemas/report_summary.schema.json` |
+| I10 레포트 조회 | `schemas/report_list.schema.json`(항목 `$defs/report_item`), `schemas/report_detail.schema.json`(I11 조작 기록 `$defs/press`, 항목 설명 `$defs/item_meta`, 재평가 `$defs/server_check`), `schemas/report_summary.schema.json` |
 | I8 이벤트 로그 | `schemas/log_event.schema.json`의 `data` 선택 칸 (`source`, `press_id`, `dist_m`, `held_s`, `server_time`, `checkable`, `floor_map_id`, `floor_map_version`, `checkable_edges`, ABORT `by`·`reason`) |
 
 다른 스키마를 `$ref`로 부르는 스키마(`map_bundle`, `report_detail`)는 `contracts/schemas/`의 파일을 파일 이름으로 찾는다(`referencing.Registry`, 시험의 `linked_validator`).

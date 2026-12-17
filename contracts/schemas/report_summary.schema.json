@@ -1,47 +1,180 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "report_summary.schema.json",
-  "title": "GET /reports/summary response, class summary (docs/v2/INTERFACES.md I10, L2 4.6)",
+  "title": "GET /reports/summary response, class summary (docs/v2/INTERFACES.md v1.2 I10)",
   "type": "object",
-  "required": ["schema_version", "server_time", "basis", "runs", "participants", "outcomes", "total_pct", "items", "most_missed"],
+  "required": [
+    "schema_version",
+    "server_time",
+    "basis",
+    "student_count",
+    "run_count",
+    "floor_map_ids",
+    "outcomes",
+    "total_pct",
+    "items_meta",
+    "items",
+    "most_missed"
+  ],
   "additionalProperties": false,
   "properties": {
-    "schema_version": {"const": 1},
-    "server_time": {"type": "string", "minLength": 1},
-    "basis": {"enum": ["latest", "all"], "description": "latest = only the last run of each student"},
-    "runs": {"type": "integer", "minimum": 0},
-    "participants": {"type": "integer", "minimum": 0},
+    "schema_version": {
+      "const": 1
+    },
+    "server_time": {
+      "type": "string",
+      "minLength": 1
+    },
+    "basis": {
+      "enum": [
+        "latest",
+        "all"
+      ],
+      "description": "latest (default) = only the last run of each student"
+    },
+    "student_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "run_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "floor_map_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^fm_"
+      }
+    },
     "outcomes": {
-      "type": "object", "additionalProperties": false,
-      "required": ["escaped", "rescued", "failed", "timeout", "aborted"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "escaped",
+        "rescued",
+        "failed",
+        "timeout",
+        "aborted"
+      ],
       "properties": {
-        "escaped": {"type": "integer", "minimum": 0}, "rescued": {"type": "integer", "minimum": 0},
-        "failed": {"type": "integer", "minimum": 0}, "timeout": {"type": "integer", "minimum": 0},
-        "aborted": {"type": "integer", "minimum": 0}
+        "escaped": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rescued": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "timeout": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "aborted": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
     "total_pct": {
-      "type": "object", "required": ["mean", "min", "max"], "additionalProperties": false,
-      "description": "null values when no run is counted",
+      "type": "object",
+      "required": [
+        "avg",
+        "min",
+        "max"
+      ],
+      "additionalProperties": false,
+      "description": "null when no run is counted; aborted runs are not counted",
       "properties": {
-        "mean": {"type": ["number", "null"]}, "min": {"type": ["number", "null"]}, "max": {"type": ["number", "null"]}
+        "avg": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "min": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "max": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "items_meta": {
+      "type": "array",
+      "items": {
+        "$ref": "report_detail.schema.json#/$defs/item_meta"
       }
     },
     "items": {
       "type": "array",
       "items": {
-        "type": "object", "required": ["id", "mean_ratio", "graded_n", "na_n", "good", "normal", "poor"], "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "graded_n",
+          "na_n",
+          "avg_ratio",
+          "good_n",
+          "normal_n",
+          "poor_n"
+        ],
+        "additionalProperties": false,
         "properties": {
-          "id": {"type": "string"},
-          "mean_ratio": {"oneOf": [{"type": "number", "minimum": 0, "maximum": 1}, {"type": "null"}], "description": "mean of points/max, na excluded"},
-          "graded_n": {"type": "integer", "minimum": 0},
-          "na_n": {"type": "integer", "minimum": 0},
-          "good": {"type": "integer", "minimum": 0},
-          "normal": {"type": "integer", "minimum": 0},
-          "poor": {"type": "integer", "minimum": 0}
+          "id": {
+            "type": "string"
+          },
+          "graded_n": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "na_n": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "avg_ratio": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "good_n": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "normal_n": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "poor_n": {
+            "type": "integer",
+            "minimum": 0
+          }
         }
       }
     },
-    "most_missed": {"type": "array", "items": {"type": "string"}, "description": "most poor first, reports.summary_top_missed items"}
+    "most_missed": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "items with poor_n >= 1, highest poor_n / graded_n first; the screen cuts it"
+    }
   }
 }
