@@ -35,6 +35,8 @@ Unity -batchmode -projectPath unity -runTests -testPlatform PlayMode -testResult
 | I12 학생 번호 형식 | `schemas/participant_code.schema.json` (받는 형식 `$defs/input`, 저장 형식 `$defs/stored`. `schemas.py`의 정규식과 같은지 시험이 본다) |
 | I8 이벤트 로그 | `schemas/log_event.schema.json`의 `data` 선택 칸 (`source`, `press_id`, `dist_m`, `held_s`, `server_time`, `checkable`, `floor_map_id`, `floor_map_version`, `checkable_edges`, ABORT `by`·`reason`) |
 
+**누름 응답의 `reason`**: `routed: true`이면 칸 자체가 없다. `null`로 보내지 않는다. 그래서 서버는 `ButtonPressResponse`, `StaffPressResponse`를 `response_model_exclude_none=True`로 보낸다.
+
 다른 스키마를 `$ref`로 부르는 스키마(`map_bundle`, `report_detail`)는 `contracts/schemas/`의 파일을 파일 이름으로 찾는다(`referencing.Registry`, 시험의 `linked_validator`).
 
 ### 맵 검사 code 목록 (v1, I3)
