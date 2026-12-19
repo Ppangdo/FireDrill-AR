@@ -384,7 +384,7 @@ cos = dz / L,  sin = dx / L
 | `scan.door_merge_m`, `scan.door_merge_deg` | 변환기 | 같은 문으로 합치는 중심 거리·방향 차 (0.30, 15) |
 | `scan.zone_probe_m` | 변환기 | 문 앞뒤 구역을 찾는 거리 (0.30, 지금 `mobile_instructor.json` `zoneProbeOffset`과 같음) |
 | `scan.zone_gap_m` | 변환기 | 맞닿은 구역으로 보는 거리 (0.30) |
-| `scan.max_file_mb` | 변환기 | 받는 스캔 파일 크기 상한 (50) |
+| `maps.max_scan_bytes` | 변환기 | 받는 스캔 파일 크기 상한. L2가 갖고 있는 값이다 |
 | `scan.guide_corridor_segment_m` | 안내 문구 | 복도를 나눠 스캔할 길이 (10) |
 | `alignment.min_baseline_m` | 편집기 입력 막기, 서버 검사 | A·B 최소 거리. `Config/mobile_runtime.json`에 있고 서버도 읽는다 (1.0) |
 | `alignment.min_anchor_to_door_m` | 서버 검사(warn) | A·B와 문틀 사이 최소 거리. `Config/mobile_runtime.json`, 서버도 읽음 (1.0) |
@@ -401,7 +401,7 @@ cos = dz / L,  sin = dx / L
 | `editor.object_movable.<kind>` | 편집기 | 기물 종류별 `movable` 기본값 |
 | `editor.coord_decimals` | 편집기, 기준 구현 | 좌표 반올림 자리 (4) |
 | `editor.validate_debounce_ms` | 편집기 | 마지막 편집 뒤 검사까지 기다림 (600) |
-| `editor.max_photo_mb` | 편집기 | 안내 사진 크기 상한. L2의 업로드 상한과 같게 둔다 |
+| `maps.max_file_bytes` | 편집기 | 안내 사진 크기 상한. L2가 갖고 있는 값이다 |
 
 ## 6. 지금 코드에서 쓰는 것·바꿀 것·버릴 것
 
@@ -558,3 +558,5 @@ L2·L4가 없어도 L1을 끝까지 시험할 수 있게 한다.
 남은 차이: 없음.
 
 > 12/12: INTERFACES의 미결정 X1~X5는 "결정 X1~X5"로 모두 정해졌다. **X4로 스캔 앱을 직접 빌드하는 길(Mac·Xcode 필요)은 빠졌다.** LiDAR 기기만 있으므로 방 구조를 파일로 내보내는 기존 RoomPlan 앱을 골라 I1로 삼는다. 이 문서의 스캔 앱 빌드 내용(3·4·6절, U1)은 앱 조사 뒤 고친다.
+
+> 12/17: INTERFACES **v1.2**에 맞춰 본문을 고쳤다. 무엇이 바뀌었는지는 INTERFACES "v1.2에서 정한 것"에 있다.

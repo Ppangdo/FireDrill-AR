@@ -81,20 +81,7 @@ Core는 UnityEngine을 참조하지 않는다. 새로 Core에 두는 것은 없�
 
 `FlowState` 이름은 그대로 쓴다. `Tutorial`은 쓰지 않는다. 브리핑은 L4 화면이다.
 
-```
-RunContext { run_id, attempt, floor_map_id, floor_map_version, scenario_id, checkable_edges[] }
-
-interface ITrainingLifecycle {
-  void Prepare(IFloorMapSource map, RunContext ctx);
-  void Begin();
-  void ResetForNextRun();
-  event Action<Intent, IntentResult> IntentHandled;
-  event Action<Outcome, EvaluationResult> RunEnded;
-  FlowState State; bool InputEnabled; PauseReason? Pause;
-  IReadOnlyList<string> HeldKinds; bool TowelEquipped;
-}
-enum PauseReason { ..., AbortConfirm, TrackingHold }
-```
+`ITrainingLifecycle`, `RunContext`, `LifecycleResult`, `IntentResult`, `PauseReason`의 모양은 **INTERFACES I14 그대로**다. 여기에 따로 적지 않는다.
 
 | 호출·상태 | 언제 | L5가 하는 일 | 상태 |
 | --- | --- | --- | --- |
@@ -108,7 +95,7 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 
 - `InputEnabled`는 `State`가 `PreFire`·`Fire`이고 `Pause`가 null일 때만 true다. L4는 이 값이 false면 버튼 의도를 엔진에 넣지 않고 `ignored`로 ack한다.
 - `Pause`는 지금 걸린 일시정지 이유 중 하나를 준다. 여러 개면 `AbortConfirm` > `TrackingHold` 순이다.
-  - `AbortConfirm`: 학생이 볼륨 − 길게를 누르면 L4가 건다. 확인하면 L4가 `Abort` 의도를 넣고, 취소하면 L4가 푼다(11절 남은 차이 1).
+  - `AbortConfirm`: 학생이 볼륨 − 길게를 누르면 L4가 건다. 확인하면 L4가 `Abort` 의도를 넣고, 취소하면 L4가 푼다(I14 `RequestPause`, `ReleasePause`).
   - `TrackingHold`: L5가 건다(4.6).
 - 일시정지 중에는 run 시각, 화재, SAMPLE, 문 통과 판정이 멈춘다(지금 규칙).
 - 재시도(`GameFlow.Retry`)는 폰에서 쓰지 않는다. 같은 학생이 다시 하면 L4가 새 run을 만들고 `attempt`를 올려 `Prepare`부터 한다.
@@ -156,7 +143,7 @@ readonly struct IntentResult {
 | 규칙 | Local | Button | Staff |
 | --- | --- | --- | --- |
 | 받는 상태 | 지금처럼 | `InputEnabled`가 true | 같음 |
-| 같은 `press_id` | — | run 안에서 두 번째부터 `duplicate` | 같음 |
+| 같은 누름 | — | `(press_id, 의도 종류)`가 run 안에서 두 번째부터 `duplicate`. `press_id`만 보면 수건의 `Grab` 뒤 `TowelToggle`이 버려진다(I7) | 같음 |
 | 거리 검사 | 한다(`pc.interact_range_m`, `pc.handle_range_m`) | **하지 않는다** | **하지 않는다** |
 | 누르고 있기 검사 | 한다(`pc.faucet_hold_s`, `pc.handle_hold_s`) | `HoldSeconds`를 수도는 `pc.faucet_hold_s`, 손잡이는 `interact.button_handle_min_hold_s`와 비교 | `null`이라 통과 |
 | 줍는 중 대기(`pc.pickup_s`) | 한다 | **하지 않고, 대기도 걸지 않는다** | 같음 |
@@ -173,7 +160,7 @@ readonly struct IntentResult {
 | --- | --- |
 | `not_training` | `State`가 `PreFire`·`Fire`가 아님(L4가 먼저 거르지만 L5도 막는다) |
 | `paused` | `Pause`가 걸려 있음(같은 이유) |
-| `duplicate` | 같은 run에서 이미 처리한 `press_id` |
+| `duplicate` | 같은 run에서 이미 처리한 `(press_id, 의도 종류)` |
 | `unknown_target` | 그래프에 없는 `o_`/`e_`/`npc_` |
 | `wrong_target` | 의도와 대상이 맞지 않음(문이 아닌 곳에 `HandleCheck`, 쓸 수 없는 기물에 `Use`, 주울 수 없는 기물에 `Grab`) |
 | `already_done` | 이미 가진 기물을 다시 `Grab`, 이미 켠 수건을 버튼 `TowelToggle`, 이미 젖은 수건에 수도 |
@@ -265,7 +252,7 @@ INTERFACES I8의 규칙이다(L5 U5 권고 채택).
 | `network.lost_abort_s` 안에 돌아옴 | 그대로 계속 |
 | `network.lost_abort_s`를 넘김 | ABORT(system, network) |
 
-- 연결 상태는 지금 `ServerClient.WatchdogChanged`(ping이 끊겼나)를 쓴다. 이 신호로 더는 `GameFlow`를 일시정지하지 않는다. `PauseReason.ServerDisconnected`는 폰에서 쓰지 않는다.
+- 연결 상태는 L4가 I14 `NetworkConnected`로 넣어 준다. L5는 `ServerClient.WatchdogChanged`를 직접 듣지 않고, 이 값으로 `GameFlow`를 일시정지하지도 않는다. `PauseReason.ServerDisconnected`는 폰에서 쓰지 않는다.
 - `offline: true`(PC 서버 없이 실행)면 이 감시를 끈다(지금 규칙과 같다).
 
 ### 4.8 시나리오와 맵을 받는 방식
@@ -273,17 +260,17 @@ INTERFACES I8의 규칙이다(L5 U5 권고 채택).
 - L4가 `Prepare(map, ctx)`로 준다.
   - `map.Graph`: 묶음의 `floor_map`을 Core `FloorMapConverter`로 바꾼 것. 묶음의 `zone_graph`와 같은지는 L4가 미리 확인한다(I4).
   - `map.Scenario`: 묶음의 시나리오(v1은 1개) **그대로**. 템플릿과 합치지 않는다.
-- `Prepare`에서 다음을 확인한다. 어긋나면 `TrainingSetupException(code, detail)`을 던지고 상태를 바꾸지 않는다.
+- `Prepare`에서 다음을 확인한다. 어긋나면 `LifecycleResult { Ok: false, Reason }`을 돌려주고 상태를 바꾸지 않는다. 예외를 던지지 않는다. 무엇이 어긋났는지는 Unity 로그에 남긴다.
 
-| code | 확인 |
+| `Reason` | 확인 |
 | --- | --- |
-| `not_in_calibration` | `State`가 `Calibration`이다 |
-| `scenario_mismatch` | `ctx.scenario_id == map.Scenario.Id` |
-| `scenario_ref_missing` | 시나리오가 그래프에 있는 ID만 가리킨다: 발화 구역, `initial_doors`·`door_events`·`blocked_edges`의 문, NPC `spawn`·`home_zone`의 구역 |
-| `checkable_not_door` | `ctx.checkable_edges`가 모두 그래프의 문(`type: door`)이다 |
+| `wrong_state` | `State`가 `Calibration`이다 |
+| `scenario_missing` | `ctx.scenario_id == map.Scenario.Id` |
+| `map_invalid` | 시나리오가 그래프에 있는 ID만 가리킨다: 발화 구역, `initial_doors`·`door_events`·`blocked_edges`의 문, NPC `spawn`·`home_zone`의 구역 |
+| `map_invalid` | `ctx.checkable_edges`가 모두 그래프의 문(`type: door`)이다 |
 
 - 검사 규칙의 원본은 L2의 `check_scenario`다. L5는 엔진이 돌 수 있는지만 본다.
-- `Begin()`은 `Prepare`가 끝났고 Ready가 true일 때만 시작한다. 아니면 `TrainingSetupException(not_prepared | not_ready)`.
+- `Begin()`은 `Prepare`가 끝났고 Ready가 true일 때만 시작한다. 아니면 `LifecycleResult`의 `not_prepared` 또는 `not_ready`를 돌려준다.
 
 ### 4.9 이벤트 발생 조건 (v2에서 바뀌는 것만)
 
@@ -355,7 +342,7 @@ INTERFACES I8의 규칙이다(L5 U5 권고 채택).
 | 키 | 파일 | 뜻 | 새로/있음 |
 | --- | --- | --- | --- |
 | `tracking.lost_grace_s` | `Config/runtime.json` | 추적 상실을 기다려 주는 시간 | 새로 |
-| `network.lost_abort_s` | `Config/runtime.json` | 서버 연결 상실 후 중단까지. 서버 `runs.stale_s` 이하로 둔다 | 새로 |
+| `network.lost_abort_s` | `Config/runtime.json` | 서버 연결 상실 후 중단까지. 서버 `runs.stale_s`보다 짧게 둔다 | 새로 |
 | `doors.open_by` | `Config/runtime.json` | `"toggle"`(PC) 또는 `"crossing"`(폰). 폰 빌드의 설정에서 `crossing` | 새로 |
 | `doors.crossing.width_margin_m`, `rearm_distance_m`, `max_step_m`, `max_speed_mps` | `Config/runtime.json` | 문틀 통과 판정 | 있음. `mobile_runtime.json`의 `door_crossing`에서 옮긴다 |
 | `items.spray_from_any_slot` | `Config/runtime.json` | 인벤토리 어디든 소화기가 있으면 분사 | 새로. PC false, 폰 true |
@@ -438,9 +425,9 @@ L5 범위만 적는다. L4 범위는 L4 명세서가 정한다. 두 명세의 PR
 | 상황 | 동작 | 남는 것 |
 | --- | --- | --- |
 | 의도가 반영되지 않음 | 이벤트를 남기지 않는다 | `IntentHandled(applied: false, reason)`, 4.3 이유 표 |
-| 같은 `press_id` 두 번 | 두 번째는 무시 | `duplicate` |
-| `Prepare`의 확인 실패 | 상태를 바꾸지 않는다 | `TrainingSetupException`(4.8 code) |
-| `Begin`인데 준비 안 됨·Ready false | run을 시작하지 않는다 | `TrainingSetupException(not_prepared \| not_ready)` |
+| 같은 `press_id`·같은 의도 두 번 | 두 번째는 무시 | `duplicate` |
+| `Prepare`의 확인 실패 | 상태를 바꾸지 않는다 | `LifecycleResult.Reason`(4.8 표) |
+| `Begin`인데 준비 안 됨·Ready false | run을 시작하지 않는다 | `LifecycleResult.Reason`: `not_prepared`, `not_ready` |
 | 추적 상실 길어짐 | 중단 | ABORT(system, tracking_lost) |
 | 서버 연결 상실 길어짐 | 중단 | ABORT(system, network) |
 | run 중 앱이 죽음 | 로그 파일에 RUN_END가 없다 | 평가기는 `aborted`로 읽는다(지금 규칙). 서버는 `runs.stale_s` 뒤 `closed(stale)` |
@@ -459,11 +446,11 @@ L5는 L4 없이 시험한다. 폰·버튼·서버가 없어도 된다.
 
 | 시험 | 확인할 것 |
 | --- | --- |
-| `IntentGateTests` (새로) | Button 의도는 거리·대기 검사를 건너뛴다. 누르고 있기는 설정과 비교하고, Staff(null)는 통과한다. Local은 지금처럼 거절된다. 같은 `press_id`는 한 번만. 4.3 이유 표의 각 reason이 한 번씩 나온다 |
+| `IntentGateTests` (새로) | Button 의도는 거리·대기 검사를 건너뛴다. 누르고 있기는 설정과 비교하고, Staff(null)는 통과한다. Local은 지금처럼 거절된다. 같은 `(press_id, 의도 종류)`는 한 번만이고, 같은 `press_id`의 `Grab` 뒤 `TowelToggle`은 통과한다. 4.3 이유 표의 각 reason이 한 번씩 나온다 |
 | `ItemInteractionsTests` (새로 또는 `InventoryAndEffectsTests` 확장) | 버튼 수건: Grab → TowelToggle → PICKUP + TOWEL_EQUIP(on). 두 번째 누름은 `already_done`, 이벤트 없음. 소화기를 든 뒤 가방 버튼 → `spray_from_any_slot`이면 분사됨 |
 | `DoorPassageTests` (새로) | 닫힌 문 통과 → DOOR_OPEN 1번, `checkable`, `checked_before`(창 안·밖), `hot`이 `From` 쪽 값. 열린 문·터진 문은 없음. 일시정지 중 통과는 없음 |
 | `GameFlowTests` 확장 | RUN_START data, `Abort(by, reason)` 순서, 추적 상실이 `lost_grace_s` 안이면 이어 가고 넘으면 ABORT(system, tracking_lost), 서버 연결 상실은 멈추지 않고 `lost_abort_s`를 넘으면 ABORT(system, network) |
-| `TrainingLifecycleTests` (새로) | Prepare 확인 code, Begin 거절, `InputEnabled`·`Pause` 값, `RunEnded`에 결과, `ResetForNextRun` 뒤 인벤토리·문·화재가 처음 상태 |
+| `TrainingLifecycleTests` (새로) | Prepare·Begin 실패 이유(4.8), `InputEnabled`·`Pause` 값, `RunEnded`에 결과, `ResetForNextRun` 뒤 인벤토리·문·화재가 처음 상태 |
 | `EvaluatorTests` 확장 | 새 표준 로그 3종(10.1)이 기대값과 같다. `checkable` 없는 DOOR_OPEN은 true로 센다 |
 | `DoorCrossingTests` | 그대로(이미 있음) |
 
@@ -557,15 +544,9 @@ L5는 L4 없이 시험한다. 폰·버튼·서버가 없어도 된다.
 
 ## 11. 인터페이스 변경 요청
 
-**첫 초안의 요청 R1~R13은 INTERFACES 확정안 v1에 모두 반영됐다.** 이 문서는 v1에 맞춰 고쳤다. 남은 차이는 다음과 같다. 모두 작아서 계약 파일로 옮길 때 정하면 된다.
+**첫 초안의 요청 R1~R13은 INTERFACES 확정안 v1에 모두 반영됐다.** 이 문서는 v1에 맞춰 고쳤다. 남은 차이: 없음. 초안에 있던 네 가지(중단 확인, 준비 실패, `IntentResult`, 서버 연결 상태)는 I14에서 정해져 본문에 들어갔다.
 
-| # | 경계 | 남은 차이 | 제안 |
-| --- | --- | --- | --- |
-| 1 | I14 | `PauseReason? Pause`는 읽기만 적혀 있다. L4가 `AbortConfirm`을 걸고 푸는 방법이 없다 | `void SetAbortConfirm(bool on)`을 더한다. L4가 걸 수 있는 이유는 이것 하나다 |
-| 2 | I14 | `Prepare`·`Begin`이 `void`라 실패를 알릴 길이 적혀 있지 않다 | `TrainingSetupException(code)`를 던진다. code는 4.8 표와 `not_prepared`, `not_ready` |
-| 3 | I14 | `IntentResult`의 모양이 적혀 있지 않다 | 4.3의 `{Applied, Reason, T}`. `rejected` 이유 목록은 이 문서 4.3에 고정한다. INTERFACES I6의 "예: `no_towel`, `already_done`"을 이 표로 잇는다 |
-| 4 | I8·4.7 | L5가 서버 연결 상태를 어디서 받는지 적혀 있지 않다. 지금은 `ServerClient`(`Runtime/Net`)의 `WatchdogChanged`다 | `ServerClient`를 L4가 가지면 I14에 `void SetServerConnected(bool)`을 더한다. L5가 가지면 그대로 쓴다 |
-
-> 12/12: 위에 남은 차이는 INTERFACES v1.1 "v1.1에서 정한 것"에서 모두 정했다. 구현은 INTERFACES를 따른다.
 
 > 12/12: INTERFACES의 미결정 X1~X5는 "결정 X1~X5"로 모두 정해졌다. 이 문서에서 X1~X5를 미결정으로 적은 곳은 그 표를 따른다.
+
+> 12/17: INTERFACES **v1.2**에 맞춰 본문을 고쳤다. 무엇이 바뀌었는지는 INTERFACES "v1.2에서 정한 것"에 있다.

@@ -93,11 +93,11 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 
 | 단계 | 검사 | 근거 | code |
 | --- | --- | --- | --- |
-| 1 | JSON 스키마: `map_bundle`(시나리오 **정확히 1개**, X1), 그 안의 `floor_map`, `scenarios[0]` | `jsonschema` (Draft 2020-12) | `schema_invalid` (11절 1) |
+| 1 | JSON 스키마: `map_bundle`(시나리오 **정확히 1개**, X1), 그 안의 `floor_map`, `scenarios[0]` | `jsonschema` (Draft 2020-12) | `schema_invalid` |
 | 2 | 맵 안 참조, 출구 연결, 구역 겹침, 문 위치, 기준선 | `ref_floor_map.check(fm, …)` | `edge_same_zone`, `edge_side_missing`, `no_exit`, `zone_unreachable`, `no_exit_path`, `edge_far_from_zones`, `zone_overlap`, `zone_type_unknown`, `door_handle_missing`, `baseline_short` |
 | 3 | 시나리오의 맵 참조 | `ref_floor_map.check_scenario(fm, sc)` | `spawn_outside` 등 |
 | 4 | A·B 옆 문 (`warn`) | `ref_floor_map.anchor_clearance(fm, …)` | `anchor_near_door` |
-| 5 | 묶음과 사진: `files` 이름 형식·중복, `anchors.*.photo`가 `files`에 있음, 저장 때는 올라온 파일과 `files`가 같음 | `maps.py` | `file_missing`, `file_unlisted` (11절 1) |
+| 5 | 묶음과 사진: `files` 이름 형식·중복, `anchors.*.photo`가 `files`에 있음, 저장 때는 올라온 파일과 `files`가 같음 | `maps.py` | `file_missing`, `file_unlisted` |
 | 6 | 같은 층: 이미 있는 `floor_map_id`면 `building_id`가 같은가, 시나리오의 `building_id`가 맵과 같은가 | `maps.py` | `bundle_floor_mismatch` |
 
 - 2~4단계의 기준값은 서버가 함수 인자로 넘긴다. `alignment.min_baseline_m`, `alignment.min_anchor_to_door_m`(`mobile_runtime.json`), `maps.edge_zone_snap_m`, `maps.zone_overlap_m2`(서버 설정).
@@ -149,7 +149,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | --- | --- | --- |
 | `POST /maps/draft` (multipart 스캔 파일) | 기기 토큰, 크기 상한 `maps.max_scan_bytes`, 변환 함수 호출, 예외 → 422 `invalid`. 저장하지 않는다 | 변환 함수(I1 → I2)와 그 모듈 위치 |
 | `GET /maps/authoring-kit` | `{schema_version, server_time, scenario_template, settings: {scan.*, editor.*, alignment.*, maps.*}}`를 모아 준다 | 템플릿 파일 내용, `scan.*`·`editor.*` 키 목록과 기본값 |
-| `GET /maps/editor` | 기기 토큰(`?token=`)을 확인하고 페이지 HTML을 준다 | 페이지와 `/static/editor/*` 파일 |
+| `GET /maps/editor` | 기기 토큰(`?token=`)을 확인하고 페이지 HTML을 준다 | 페이지와 `/static/map_editor/*` 파일 |
 
 - `alignment.*`는 `mobile_runtime.json`에서, 나머지는 서버 설정에서 읽는다. 한 값을 두 곳에 적지 않는다.
 - 템플릿 파일 위치는 설정 `maps.scenario_template_path`다. 파일은 L1이 둔다.
@@ -174,7 +174,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 - `boot`는 필수 칸이다. 켤 때마다 1 오르는 부팅 번호라서, 재부팅 뒤 `seq`가 1로 돌아가도 새 누름이 중복으로 버려지지 않는다.
 - 4단계의 "처음 응답 그대로"는 `presses` 행의 `routed`, `reason`, `press_id`로 다시 만든다. 버튼이 응답을 못 받아 다시 보내도 같은 답을 받는다.
 - 연타 기준은 "넘긴 누름"이다. 연타·늦은 누름·짝 없음으로 넘기지 않은 누름은 기준 시각을 바꾸지 않는다.
-- 응답은 폰에 WS를 보낸 **뒤에** 돌려준다. 그래야 `routed`가 사실이다. 보내기는 메모리 작업이라 지연이 거의 없다.
+- 응답은 폰에 WS를 보낸 **뒤에** 돌려준다. 그래야 `routed`가 사실이다. 폰의 ack는 기다리지 않는다(I5). 보내기는 메모리 작업이라 지연이 거의 없다.
 
 **heartbeat** (`POST /buttons/{button_id}/heartbeat`)
 - 토큰 검사는 press와 같다.
@@ -183,7 +183,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 - 응답 `{schema_version, ok: true, heartbeat_s, stay_awake}`.
   - `heartbeat_s` = 설정 `buttons.heartbeat_s`. 펌웨어를 다시 올리지 않고 간격을 바꿀 수 있다.
   - `stay_awake` = 이 버튼이 짝으로 묶인 맵 중 하나에 진행 중 run이 있으면 `true` [제안]. 훈련 중에는 버튼이 깊은 잠에 들지 않게 한다. 설치 확인(흐름 3a)처럼 run 없이 깨어 있어야 할 때는 `buttons.stay_awake_always`를 켠다.
-- 서버는 마지막 신호(heartbeat 또는 press)가 `buttons.offline_after_s`보다 오래되면 교관 화면에 "끊김"으로 보여 준다.
+- 서버는 버튼이 끊겼는지 판단하지 않는다. `last_seen_at`만 주고, 교관 화면이 `web.button_silent_s`로 판단한다(I11).
 
 ### 4.3 버튼 → 폰 중계 (I6)
 
@@ -193,13 +193,13 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | --- | --- | --- |
 | 1 | 짝 표에서 이 버튼의 짝 `(floor_map_id, target_id)`를 모두 찾는다 | `unpaired` |
 | 2 | 그중 진행 중 run이 있는 맵만 남긴다 | `no_active_run` |
-| 3 | 남은 것이 둘 이상이면 보내지 않는다(한 버튼이 두 층에 묶였고 두 층 모두 훈련 중) | `unpaired` + `detail: ambiguous` (11절 2) |
+| 3 | 남은 것이 둘 이상이면 보내지 않는다(한 버튼이 두 층에 묶였고 두 층 모두 훈련 중) | `ambiguous` |
 | 4 | `target_id`가 그 run의 맵 **버전**에 있는가. 짝은 버전 밖이라 새 버전에서 기물이 빠졌을 수 있다. 그 run이 받은 `buttons`에도 이 짝은 없었다 | `unpaired` + `detail: target_not_in_version` |
 | 5 | run의 기기가 WebSocket에 붙어 있는가 | `device_offline` |
 | 6 | `object_used`를 보낸다. `sent_at`, `sent_mono`를 남긴다 | 보내다 예외가 나면 `device_offline` |
 
 - 보낸 경우만 `routed: true`다. 응답에 `reason`을 넣지 않는다.
-- `reason`은 I5의 다섯 값(`unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`)만 쓴다. 더 자세한 원인은 `presses.detail`과 서버 로그에 남긴다.
+- `reason`은 I5의 여섯 값(`unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`, `ambiguous`)만 쓴다. 더 자세한 원인은 `presses.detail`과 서버 로그에 남긴다.
 - `held_s` = `held_ms / 1000`. 대신 누르기는 `null`이다. `null`은 "누르고 있기 조건을 이미 채웠다"는 뜻이다(I6, I7).
 - `server_time` = `received_at`(누름을 받은 시각)이다. 보낸 시각이 아니다.
 - `press_id`는 `p_` + 임의 문자열(uuid4 hex 앞 16자) [제안].
@@ -225,7 +225,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 **대신 누르기** (`POST /staff/press`)
 - 본문 `{floor_map_id, target_id}`. 기기 토큰.
 - 버튼 쪽 단계(토큰, 중복, 늦은 누름)를 건너뛰고 4.3의 2단계부터 탄다. `source: "staff"`, `button_id: null`, `held_s: null`.
-- 대상은 **짝이 없어도 된다**. 그 맵의 진행 중 run의 맵 버전에 있는 `o_` 기물이나 손잡이(`handle`)가 있는 `e_` 문이면 된다. 버튼이 죽은 경우를 위해서다.
+- 대상은 **짝이 없어도 된다**. 그 맵의 진행 중 run의 맵 버전에 있는 `o_` 기물(`window` 제외)이나 손잡이(`handle`)가 있는 `e_` 문이면 된다. 버튼이 죽은 경우를 위해서다.
   - 진행 중 run이 없으면 대상을 마지막 버전에서 확인하고 `routed: false, reason: no_active_run`.
   - 대상이 그 버전에 없으면 422 `unknown_target`.
 - 연타 거르기는 `(floor_map_id, target_id)`마다 `buttons.debounce_s`로 따로 센다. 웹에서 두 번 눌리는 경우를 막는다(`reason: debounced`).
@@ -243,7 +243,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 **학년-반-번호 (`participant_code`, D6)**
 - 받는 모양: `^\s*\d{1,2}\s*-\s*\d{1,2}\s*-\s*\d{1,2}\s*$`. 이 식은 `schemas.py`와 JSON Schema에 고정한다(I12). 폰도 보내기 전에 같은 식으로 검사한다.
 - 서버가 공백과 숫자의 앞 0을 지워 저장한다. `02-03-07` → `2-3-7`.
-- 범위: 학년 1~`participant.max_grade`, 반 1~`participant.max_class`, 번호 1~`participant.max_number`. 벗어나면 422.
+- 범위: 학년 1~`participant.max_grade`, 반 1~`participant.max_class`, 번호 1~`participant.max_number`. 벗어나면 422. 값은 `mobile_runtime.json`에서 읽는다(5.6).
 - 정규화 결과는 최대 8자다. 기존 16자 칸에 들어간다.
 - 이름은 받지 않는다. 다른 모양(이름 같은 글자)이 오면 422다.
 - v1 세션은 지금처럼 16자 이하 아무 문자열이다.
@@ -273,6 +273,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
                         │ └─stale / replaced / staff──> closed ──(늦은 events·finish 받아 저장)
 ```
 
+- `finished`, `cancelled`, `closed`가 되는 때에 `ended_at`을 쓴다. 화면은 `ended_at: null`을 진행 중으로 읽는다(I12). 닫힌 run에 늦은 finish가 와도 `ended_at`은 처음 값을 둔다.
 - `closed_by`의 뜻:
   - `stale`: `runs.stale_s` 동안 활동이 없음(아래).
   - `replaced`: 같은 기기가 새 run을 만듦.
@@ -317,7 +318,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 - 응답은 재평가를 기다리지 않는다(I9).
 
 **재평가 (`server_check`)**
-- FastAPI `BackgroundTasks`로 finish 응답 뒤에 돈다. 끝나기 전에는 `server_check`가 `null`이다.
+- FastAPI `BackgroundTasks`로 finish 응답 뒤에 돈다. finish를 저장할 때 `server_check.status`를 `pending`으로 두고, 끝나면 바꾼다. 평가가 없는 run은 `server_check`가 `null`이다.
 1. run의 이벤트를 `seq` 순으로 읽는다.
 2. `seq`가 1부터 빠짐없는지 본다. 빠졌으면 `status: missing_events`, `missing_seq`를 남기고 비교하지 않는다. 빠진 이벤트가 나중에 오면 다시 한다.
 3. 입력을 고른다.
@@ -328,7 +329,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 6. `evaluations.server_check`에 쓴다.
 
 ```
-{ "status": "match" | "mismatch" | "missing_events" | "error",
+{ "status": "match" | "mismatch" | "missing_events" | "error" | "pending",
   "diff": [ {"item": "door_check", "phone": "good", "server": "poor"},
             {"item": "total_pct", "phone": 82, "server": 76} ],
   "missing_seq": [],
@@ -343,10 +344,10 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 ### 4.6 레포트 조회 (I10)
 
 **목록** (`GET /reports`)
-- 거르기: `participant`, `floor_map_id`, `from`, `to`(run 시작 시각, ISO 8601), `limit`, `offset`.
+- 거르기: `participant`, `floor_map_id`, `from`, `to`(run 시작 시각, ISO 8601).
 - `participant`는 `G-`(학년), `G-C-`(반), `G-C-N`(학생) 세 모양만 받는다. 앞 0은 같이 지운다. 다른 모양은 422다. 끝의 `-`가 없으면 `2-1`이 `2-10`~`2-19`반까지 섞이기 때문이다.
 - `cancelled` run은 넣지 않는다. v1 run(맵 없음)은 `floor_map_id`를 주면 빠진다.
-- 정렬은 최근 시작 순. `limit` 기본값은 `reports.page_size`.
+- 정렬은 최근 시작 순. 나눠 주지 않고 거르기에 맞는 것을 모두 준다. L6가 전체를 반으로 묶기 때문이다(I10).
 - 응답 `{schema_version, server_time, reports: [...]}`. 항목:
 
 | 칸 | 만드는 법 |
@@ -355,7 +356,8 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | `outcome`, `total_pct` | `evaluations`. 평가가 없으면 `null` |
 | `grades` | `{item_id: grade}`. 평가가 없으면 `null` |
 | `staff_input_count` | `data.source == "staff"`인 조작 이벤트 수 |
-| `server_check_status` | `server_check.status`. 아직 없으면 `null` |
+| `server_check_status` | `server_check.status`. 재계산 중이면 `pending`, 평가가 없으면 `null` |
+| `closed_by` | `runs.closed_by`. 서버가 닫은 run이 아니면 `null` |
 
 **상세** (`GET /reports/{run_id}`)
 
@@ -363,13 +365,13 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 
 | 칸 | 만드는 법 |
 | --- | --- |
-| `run` | 목록 항목의 run 칸 + `session_id`, `device_id`, `state`, `closed_by`, `abort: {by, reason} \| null`. `abort`는 마지막 ABORT 이벤트의 `data`에서 온다 |
+| `run` | 목록 항목의 run 칸 + `outcome`, `session_id`, `device_id`, `state`, `closed_by`, `abort: {by, reason} \| null`. `abort`는 마지막 ABORT 이벤트의 `data`에서 온다 |
 | `evaluation` | `evaluations` 행을 `evaluation_result` 모양으로. 없으면 `null` |
-| `items_meta` | `evaluation.json`의 `items[]`에서 `{id, name, rule_ref, text}`. 웹이 항목 이름과 행동요령을 따로 갖지 않게 한다 |
-| `report_text` | `reports.text`(`ReportText`)에 `fallback_used`를 붙인 것. 없으면 `null` |
+| `items_meta` | `evaluation.json`의 `items[]`에서 `{id, name, weight, mvp, rule_ref, guideline}`. `guideline`은 `text.guideline`이다. 웹이 항목 이름과 행동요령을 따로 갖지 않게 한다 |
+| `report_text` | `reports.text`(`ReportText`)에 `reports`의 `model`, `fallback_used`를 붙인 것. 없으면 `null` |
 | `path` | SAMPLE 이벤트의 `[t, x, z, zone]`. `reports.path_max_points`보다 많으면 고르게 솎는다(처음과 끝은 남김) |
-| `staff_inputs` | `data.source == "staff"`인 조작 이벤트: `[{t, type, target, press_id}]` |
-| `button_log` | 그 run으로 간 `presses`: `[{press_id, source, button_id, target_id, received_at, routed, reason, ack: {at, result, reason, t} \| null, state, latency_ms}]`. `latency_ms` = `ack_mono − received_mono` |
+| `staff_inputs` | `data.source == "staff"`인 조작 이벤트: `[{t, type, target_id, press_id}]`. `target_id`는 이벤트 `data`가 아니라 `press_id`로 `presses`에서 찾는다(TOWEL_EQUIP, TOWEL_WET, ELEVATOR_CALL은 `data`에 대상이 없다) |
+| `button_log` | 그 run으로 간 `presses`를 I11 "조작 기록 `press`" 모양으로 + `latency_ms`(= `ack_mono − received_mono`, ack가 없으면 `null`) |
 | `server_check` | 4.5의 값 또는 `null` |
 
 - `cancelled` run의 상세는 404다.
@@ -378,43 +380,33 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 **반 요약** (`GET /reports/summary`)
 - 거르기: `participant`, `floor_map_id`, `from`, `to`, `basis`.
 - 평가가 있는 run만 센다. `basis=latest`(기본)는 학생마다 마지막 run 하나만 센다. 여러 번 한 학생이 평균을 끌지 않게 한다. `basis=all`은 모두 센다.
-- 응답:
-
-```
-{ "schema_version": 1, "server_time": "...", "basis": "latest",
-  "runs": 28, "participants": 28,
-  "outcomes": {"escaped": 20, "rescued": 3, "failed": 2, "timeout": 1, "aborted": 2},
-  "total_pct": {"mean": 71.4, "min": 12, "max": 100},
-  "items": [ {"id": "door_check", "mean_ratio": 0.55, "graded_n": 26, "na_n": 2,
-              "good": 10, "normal": 4, "poor": 12} ],
-  "most_missed": ["door_check", "nose_mouth", "alert"] }
-```
-
-- `mean_ratio` = 그 항목의 `points / max` 평균. 해당 없음(na)은 평균에서 빼고 `na_n`으로 센다.
-- `most_missed` = `poor` 수가 많은 순으로 `reports.summary_top_missed`개.
-- `aborted` run은 `outcomes`에만 세고 `total_pct`·`items` 평균에서는 뺀다 [제안]. 중단한 훈련의 점수는 비교할 수 없다(10절 U2).
+- 응답은 INTERFACES I10 "요약" 모양 그대로다.
+- `student_count`는 센 학생 수, `run_count`는 센 run 수, `floor_map_ids`는 그 run들의 맵이다.
+- `avg_ratio` = 그 항목의 `points / max` 평균. 해당 없음(na)은 평균에서 빼고 `na_n`으로 센다.
+- `most_missed` = `poor_n`이 1 이상인 항목을 `poor_n / graded_n`이 큰 순으로(같으면 `poor_n`이 큰 쪽 먼저) 모두. 화면이 `web.missed_top_n`으로 자른다.
+- `aborted` run은 `outcomes`에만 세고 `total_pct`·`items`에서는 뺀다 [제안]. 중단한 훈련의 점수는 비교할 수 없다(10절 U2).
 
 ### 4.7 교관 명령·상태 (I11)
 
 | 요청 | 동작 |
 | --- | --- |
-| `GET /staff/devices` | 있음. 항목에 `kind: phone \| web`, `phase`(WS status의 마지막 값)를 더한다. 응답에 `server_time` |
+| `GET /staff/devices` | 있음. 항목에 `kind: phone \| web`을 더한다. `phase`는 항목의 `status`(WS status의 마지막 값) 안에 있다. 응답에 `server_time` |
 | `POST /staff/abort/{device_id}` | 있음. WS `abort {by: staff, reason: staff_request}` |
-| `GET /staff/runs/active` | **맵마다 한 줄**. run 없는 맵도 넣는다. `{floor_map_id, name, run: {run_id, floor_map_version, scenario_id, device_id, participant_code, started_at, last_activity_age_s, device_connected, phase} \| null, presses: [...]}`. `presses`는 그 맵의 최근 누름 `staff.recent_presses`개(`state`는 4.3 표) |
-| `POST /staff/runs/{rid}/close` | `active` run을 `closed(staff)`로 닫고 맵을 푼다. 기기가 붙어 있으면 `abort {by: staff, reason: staff_request}`도 보낸다. `active`가 아니면 409 `run_not_cancellable` [제안] |
-| `GET /staff/buttons` | 버튼마다 `{button_id, pairs: [{floor_map_id, target_id, label}], online, last_seen_at, boot, boots, uptime_s, battery_pct, rssi, fw, last_press: {press_id, received_at, routed, reason, ack: {at, result, reason} \| null, state}}`. 버튼 목록 = `BUTTON_TOKENS`의 버튼 ∪ 짝 표의 버튼. 신호가 없던 버튼도 넣는다 |
+| `GET /staff/runs/active` | **맵마다 한 줄**. run 없는 맵도 넣는다(`active_run: null`). 모양은 INTERFACES I11. `presses`는 run이 아니라 맵에 붙는 최근 누름 `web.recent_presses_n`개다(`state`는 4.3 표) |
+| `POST /staff/runs/{rid}/close` | `active` run을 `closed(staff)`로 닫고 맵을 푼다. 기기가 붙어 있으면 `abort {by: staff, reason: staff_request}`도 보낸다. 응답 `{ok, run_id, closed_by}`. 없는 run은 404 `not_found`, `active`가 아니면 409 `run_not_active` |
+| `GET /staff/buttons` | 모양은 INTERFACES I11. 버튼 목록 = `BUTTON_TOKENS`의 버튼 ∪ 짝 표의 버튼. 신호가 없던 버튼도 넣는다. `pairs[].in_latest_version`은 그 맵 마지막 버전에 대상이 있는가다 |
 | `GET /maps/{fm}/buttons` | 그 맵의 짝 표 전체 |
-| `PUT /maps/{fm}/buttons/{button_id}` `{target_id, label}` | 짝 정하기·바꾸기. 아래 검사 |
-| `DELETE /maps/{fm}/buttons/{button_id}` | 짝 풀기. 없으면 404 |
-| `POST /staff/press` `{floor_map_id, target_id}` | 대신 누르기. 4.3 |
-| `GET /staff/ui-config` | 설정 `web.*`를 `{schema_version, server_time, web: {...}}`로 준다. 키 목록과 기본값은 L6가 정하고 `settings.py`에 둔다 |
+| `PUT /maps/{fm}/buttons/{button_id}` `{target_id, label}` | 짝 정하기·바꾸기. 응답 `{ok}`. 맵이 없으면 404. 아래 검사 |
+| `DELETE /maps/{fm}/buttons/{button_id}` | 짝 풀기. 응답 `{ok}`. 없으면 404 |
+| `POST /staff/press` `{floor_map_id, target_id}` | 대신 누르기. 4.3. 맵이 없으면 404 |
+| `GET /staff/ui-config` | `{schema_version, server_time, web: {...}, buttons: {ack_timeout_s}}`. `web.*`의 키 목록과 기본값은 L6가 정하고 `settings.py`에 둔다 |
 | `GET /staff`, `GET /staff/reports` | 교관 화면, 레포트 뷰어 페이지(L6 파일). 기기 토큰(`?token=`) 확인 |
 
-**`kind`**: `DEVICE_TOKENS` 항목의 세 번째 부분으로 정한다. `device:token`이면 `phone`, `device:token:web`이면 `web` [제안]. 기존 형식은 그대로 통한다(11절 3).
+**`kind`**: `DEVICE_TOKENS` 항목의 세 번째 부분으로 정한다. `device:token`이면 `phone`, `device:token:web`이면 `web`이다(I11). 기존 형식은 그대로 통한다.
 
 **짝 정하기 검사**
 - `button_id`가 `^btn_[a-z0-9_]+$`이고 `BUTTON_TOKENS`에 있어야 한다. 토큰 없는 버튼은 신호를 못 보내니 짝을 받지 않는다(422 `unknown_button`).
-- `target_id`가 그 맵 **마지막 버전**의 `objects[].id`이거나 손잡이가 있는 `edges[].id`여야 한다. 아니면 422 `unknown_target`.
+- `target_id`가 그 맵 **마지막 버전**의 `objects[].id`(`window` 제외)이거나 `handle`이 있는 문(`type: door`)의 `edges[].id`여야 한다. 아니면 422 `unknown_target`.
 - 한 버튼은 한 맵에서 한 대상에만 묶인다(`PUT`이 덮어씀). 한 대상에는 버튼을 여러 개 묶어도 된다.
 - `label`은 1~20자.
 - 진행 중 run이 있어도 바꿀 수 있다. 다음 누름부터 바로 쓴다.
@@ -462,7 +454,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | 칸 | 형식 | 뜻 |
 | --- | --- | --- |
 | `path` | 문자열 | `$.floor_map.edges[3].to`, `$.scenarios[0].blocked_edges[1]`, `$.files[2]` |
-| `code` | `^[a-z_]+$` | I3의 v1 code 목록 + 11절 1의 두 code. `contracts/README.md`에 고정 |
+| `code` | `^[a-z_]+$` | I3의 code 목록. `contracts/README.md`에 고정 |
 | `level` | `error` \| `warn` | `error`가 하나라도 있으면 저장 안 함 |
 | `message_ko` | 문자열 | 사람이 읽는 문장 |
 | `target` | `z_`/`e_`/`o_`/`npc_`/`c_` ID 또는 `null` | 편집기가 맵 위에 표시 |
@@ -489,10 +481,10 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | `battery_pct` | 정수 0~100 또는 `null` |
 | `rssi` | 정수(dBm) 또는 `null` |
 | `fw` | 문자열 ≤ 32자 |
-| `reason` | `unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`. `routed: true`면 없음 |
+| `reason` | `unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`, `ambiguous`. `routed: true`면 없음 |
 
-- 버튼은 응답이 2xx면 성공이다. 4xx는 다시 보내지 않는다. 5xx와 시간 초과는 같은 `boot`·`seq`로 다시 보낸다(L3).
-- 버튼 펌웨어가 읽는 것은 상태 코드, `routed`(LED 표시), heartbeat의 `heartbeat_s`, `stay_awake`뿐이다.
+- 버튼은 응답이 2xx면 성공이다. 409·429, 5xx, 시간 초과는 같은 `boot`·`seq`로 다시 보낸다. 그 밖의 4xx는 다시 보내지 않는다(I5).
+- 버튼 펌웨어가 읽는 것은 상태 코드와 heartbeat의 `heartbeat_s`, `stay_awake`뿐이다. `press_id`, `routed`, `reason`은 시리얼 로그에만 남기고 LED로 구분하지 않는다(L3).
 
 ### 5.3 WebSocket 메시지 (I6, I12)
 
@@ -545,9 +537,6 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | `buttons.max_press_age_ms` | 3000 | `age_ms`가 이보다 크면 넘기지 않음(`too_old`) |
 | `buttons.ack_timeout_s` | 2.0 | ack를 기다리는 시간. 지나면 "ack 안 옴" |
 | `runs.stale_s` | 60 | 활동 없는 run을 `closed(stale)`로 닫는 시간. `network.lost_abort_s`보다 길게 |
-| `participant.max_grade` | 3 | 학년 상한 |
-| `participant.max_class` | 20 | 반 상한 |
-| `participant.max_number` | 60 | 번호 상한 |
 | `maps.edge_zone_snap_m` | (L1 제안값) | `edge_far_from_zones` 검사 기준 |
 | `maps.zone_overlap_m2` | (L1 제안값) | `zone_overlap` 검사 기준 |
 | `scan.*`, `editor.*` | (L1이 정함) | `/maps/authoring-kit`로 전달 |
@@ -557,20 +546,16 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 
 | 키 | 기본값 [제안] | 뜻 |
 | --- | --- | --- |
-| `buttons.offline_after_s` | 75 | 마지막 신호가 이보다 오래되면 "끊김" |
 | `buttons.stay_awake_always` | false | 켜면 heartbeat 응답의 `stay_awake`가 늘 true(설치 확인용) |
 | `runs.reap_interval_s` | 5 | 정리 작업 주기 |
 | `runs.activity_flush_s` | 10 | 메모리의 활동 시각을 DB에 쓰는 주기 |
-| `staff.recent_presses` | 10 | `/staff/runs/active`의 맵별 최근 누름 수 |
 | `maps.dir` | `server/data/maps` | 사진 파일 폴더. 상대 경로는 `server/` 기준 |
 | `maps.max_bundle_bytes` | 5 MB | 묶음 JSON 크기 상한(`editor_state` 포함) |
 | `maps.max_file_bytes` | 5 MB | 사진 하나 크기 상한 |
 | `maps.max_files` | 10 | 사진 수 상한 |
 | `maps.max_scan_bytes` | 50 MB | `/maps/draft` 스캔 파일 크기 상한 |
 | `maps.scenario_template_path` | (L1 파일) | `/maps/authoring-kit`의 템플릿 |
-| `reports.page_size` | 50 | 목록 기본 개수 |
 | `reports.path_max_points` | 2000 | 상세의 경로 점 상한 |
-| `reports.summary_top_missed` | 3 | 요약의 "가장 많이 놓친 항목" 수 |
 | `latency.samples` | 20 | 영상 지연 측정 횟수. 시험 기준으로만 쓴다(8절) |
 | `contracts_tools_dir` | `<repo>/contracts/tools` | `ref_floor_map.py`, `ref_eval.py`를 불러오는 곳 |
 
@@ -580,6 +565,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | --- | --- |
 | `alignment.min_baseline_m` (있음) | `baseline_short` 검사 기준, authoring-kit |
 | `alignment.min_anchor_to_door_m` (새로) | `anchor_near_door` 검사 기준, authoring-kit |
+| `participant.max_grade`, `max_class`, `max_number` (새로, 3 / 20 / 60) | 학생 번호 범위 검사(4.4) |
 
 ### 5.7 DB 표
 
@@ -593,7 +579,7 @@ SQLModel + SQLite(지금과 같다). **굵게**는 새 표나 새 칸이다.
 | **`map_files`** | floor_map_id, version, name, rel_path, content_type, size, sha256 | PK (floor_map_id, version, name) | 실제 파일은 `maps.dir` |
 | **`button_pairs`** | floor_map_id, button_id, target_id, label, updated_at | PK (floor_map_id, button_id); 인덱스 button_id | 맵 버전 밖 |
 | **`button_state`** | button_id, boot, boots, uptime_s, prev_rtt_ms, last_seen_at, last_heartbeat_at, last_routed_at, battery_pct, rssi, fw | PK button_id | 버튼 마지막 상태 |
-| **`presses`** | press_id, source, button_id, boot, seq, held_ms, age_ms, floor_map_id, target_id, run_id, device_id, received_at, received_mono, routed, reason, detail, sent_at, sent_mono, ack_at, ack_mono, ack_result, ack_reason, ack_t | PK press_id; 고유 (button_id, boot, seq); 인덱스 run_id, button_id, floor_map_id | 누름과 대신 누르기를 모두 남김. `detail`은 `ambiguous` 같은 서버 내부 원인 |
+| **`presses`** | press_id, source, button_id, boot, seq, held_ms, age_ms, floor_map_id, target_id, run_id, device_id, received_at, received_mono, routed, reason, detail, sent_at, sent_mono, ack_at, ack_mono, ack_result, ack_reason, ack_t | PK press_id; 고유 (button_id, boot, seq); 인덱스 run_id, button_id, floor_map_id | 누름과 대신 누르기를 모두 남김. `detail`은 `target_not_in_version` 같은 서버 내부 원인 |
 | `sessions` | id, building_id, participant_code, device, started_at, **floor_map_id**, **floor_map_version** | PK id | 새 칸은 v1 세션에서 `NULL` |
 | `runs` | id, session_id, scenario_id, attempt, outcome, started_at, ended_at, **state**, **active_floor_map_id**, **last_activity_at**, **closed_by**, **cancel_reason** | PK id; **고유 active_floor_map_id** | `state`: active/finished/cancelled/closed |
 | `events` | 있음 | PK (run_id, seq) | 그대로 |
@@ -626,7 +612,7 @@ SQLModel + SQLite(지금과 같다). **굵게**는 새 표나 새 칸이다.
 | `server/app/factory.py` | 새 라우터 조립, `/static` 연결(`StaticFiles`, 토큰 없음), 시작 때 정리 작업·`.tmp-*` 청소, WS 수신에 `object_used_ack`·`phase`·활동 시각 처리, `create_session`·`create_run`·`post_events`·`finish_run`을 `runs.py`로 옮김 |
 | `server/app/devices.py` | `send(device_id, payload) -> bool`, `last_seen(device_id)`, ack 콜백, `snapshot`에 `kind`·`phase` |
 | `server/app/db.py` | 5.7의 새 표·칸, `migrate()`, `init_db`에서 `migrate` 호출 |
-| `server/app/schemas.py` | 5절의 새 모델. `ErrorBody.code`에 `map_busy`, `map_invalid`, `too_large`, `unknown_button`, `unknown_target`, `run_not_cancellable` 추가. `CreateSessionRequest`를 v1·v2 두 모양으로. `WsStatus.phase`, `WsAbort.reason` 선택 칸. 학생 번호 정규식 |
+| `server/app/schemas.py` | 5절의 새 모델. `ErrorBody.code`에 `map_busy`, `map_invalid`, `too_large`, `unknown_button`, `unknown_target`, `run_not_cancellable`, `run_not_active` 추가. `CreateSessionRequest`를 v1·v2 두 모양으로. `WsStatus.phase`, `WsAbort.reason` 선택 칸. 학생 번호 정규식 |
 | `server/app/settings.py` | 5.6절의 키, `button_tokens` 파싱(`tokens`와 같은 방식), `DEVICE_TOKENS`의 선택 `:web` |
 | `server/.env.example` | `BUTTON_TOKENS` 예시 줄 |
 | `server/pyproject.toml` | `python-multipart`(multipart 업로드), `jsonschema`를 dev에서 본 의존성으로 옮김 |
@@ -684,7 +670,8 @@ SQLModel + SQLite(지금과 같다). **굵게**는 새 표나 새 칸이다.
 | 대신 누르기 대상이 그 버전에 없음 | 보내지 않음 | 422 `unknown_target` |
 | 같은 맵에 다른 기기의 진행 중 run | run 만들지 않음 | 409 `map_busy` + `busy` |
 | 같은 기기의 진행 중 run이 있음 | 옛 run `closed(replaced)` 뒤 새로 만듦 | 200 |
-| RUN_START 뒤의 취소, `active` 아닌 run 취소·강제 닫기 | 바꾸지 않음 | 409 `run_not_cancellable` |
+| RUN_START 뒤의 취소, `active` 아닌 run 취소 | 바꾸지 않음 | 409 `run_not_cancellable` |
+| `active` 아닌 run 강제 닫기 | 바꾸지 않음 | 409 `run_not_active` |
 | 같은 버전 동시 저장 | 고유 키 충돌 → 한 번 다시 | 200 (다른 버전 번호) |
 | 사진 쓰기 실패 | 임시 폴더 지움, DB 안 씀 | 500, 로그 |
 | 버튼 같은 `(boot, seq)` 다시 옴 | 처음 응답 다시 | 200 |
@@ -799,14 +786,9 @@ INTERFACES의 미결정 X1(시나리오 여럿), X5(설정 기본값)가 L2에�
 
 이 문서 초안의 요청 R1~R10은 **INTERFACES v1에 모두 반영됐다**("요청 처리 결과" 표). 본문도 v1의 이름과 모양에 맞췄다.
 
-v1과 아직 맞지 않거나 v1에 없는 작은 점 세 가지만 남는다. 모두 L2 안에서 임시로 처리하고, 계약 파일로 옮길 때 정하면 된다.
+남은 차이: 없음. 초안에 있던 세 가지(스키마 위반·목록에 없는 파일의 code, `ambiguous`, 기기 `kind`)는 v1.1에서 정해져 본문에 들어갔다.
 
-| # | 경계 | 남은 차이 | 지금 L2의 처리 |
-| --- | --- | --- | --- |
-| 1 | I3 | v1 code 목록에 **JSON 스키마 위반**과 **목록에 없는 업로드 파일**을 나타낼 code가 없다 | `schema_invalid`, `file_unlisted`(둘 다 `level: error`)로 낸다. v1 목록에 더하자고 요청한다 |
-| 2 | I5 | 한 버튼이 두 맵에 묶였고 두 맵 모두 훈련 중이면 보낼 곳을 고를 수 없다. v1 `reason` 다섯 값에 이 경우가 없다 | 보내지 않고 `reason: unpaired`, `presses.detail = ambiguous`, 서버 로그. 새 `reason`을 더할지 정한다 |
-| 3 | I11 | v1은 `/staff/devices`의 `kind: phone \| web`을 어디서 정하는지 적지 않았다 | `DEVICE_TOKENS` 항목의 선택 세 번째 부분 `:web`(없으면 `phone`). 서버 설정 형식이라 경계는 바뀌지 않는다 |
-
-> 12/12: 위에 남은 차이는 INTERFACES v1.1 "v1.1에서 정한 것"에서 모두 정했다. 구현은 INTERFACES를 따른다.
 
 > 12/12: INTERFACES의 미결정 X1~X5는 "결정 X1~X5"로 모두 정해졌다. 이 문서에서 X1~X5를 미결정으로 적은 곳은 그 표를 따른다.
+
+> 12/17: INTERFACES **v1.2**에 맞춰 본문을 고쳤다. 무엇이 바뀌었는지는 INTERFACES "v1.2에서 정한 것"에 있다.

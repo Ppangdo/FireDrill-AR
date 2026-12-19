@@ -45,7 +45,7 @@
 | I9 평가 결과 | L5 → L4 → L2 | 결과를 `finish`로 보내고 레포트 문장을 청한다 | `POST /runs/{rid}/finish`, `/report` |
 | I12 훈련 세션 | L4 ↔ L2 | 학생 번호로 session(v2), 맵 버전·시나리오로 run을 만든다. RUN_START 전에 멈추면 run을 취소한다. 상태(`phase`)를 보고하고 교관 중단(`abort {by, reason}`)을 받는다 | `POST /sessions`, `POST /sessions/{sid}/runs`, `POST /runs/{rid}/cancel`, WS `status`·`abort` |
 | I13 공간·몸·분사 | L4 → L5 | `ISpaceProvider`, `IPlayerRig`, `IContinuousSprayInput`을 만든다. `IAimSource`는 지운다 | `PlatformContracts.cs` |
-| I14 훈련 수명 | L4 ↔ L5 | `Prepare(map, RunContext)`, 브리핑 확인 때 `Begin()`, 다음 학생 때 `ResetForNextRun()`. `IntentHandled`로 ack, `RunEnded`로 끝 화면·전송. `Pause`에 `AbortConfirm`을 건다 | `ITrainingLifecycle`, `RunContext` |
+| I14 훈련 수명 | L4 ↔ L5 | `Prepare(map, RunContext)`, 브리핑 확인 때 `Begin()`, 다음 학생 때 `ResetForNextRun()`. `IntentHandled`로 ack, `RunEnded`로 끝 화면·전송. `RequestPause(AbortConfirm)`·`ReleasePause(AbortConfirm)`로 중단 확인을 걸고 풀고, 서버 연결이 바뀌면 `NetworkConnected`를 넣는다 | `ITrainingLifecycle`, `RunContext` |
 
 L4 안에서만 쓰는 형식(맵 캐시, 진단 로그, 로컬 run 파일)은 5절에 적는다.
 
@@ -133,7 +133,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 
 | 겹침 | 들어옴 | 그동안 | 끝 |
 | --- | --- | --- | --- |
-| `AbortConfirm` | 착용 상태 또는 `FieldCheck`에서 볼륨 − 길게 | L5 일시정지(I14 `PauseReason.AbortConfirm`). 화면: "멈출까요? 볼륨 − : 멈춤 / 볼륨 + : 계속" | 볼륨 − (짧게·길게) → 4.5 멈춤. 볼륨 + 짧게 → 계속 |
+| `AbortConfirm` | 착용 상태 또는 `FieldCheck`에서 볼륨 − 길게 | L5 일시정지(I14 `RequestPause(AbortConfirm)`, 계속이면 `ReleasePause(AbortConfirm)`). 화면: "멈출까요? 볼륨 − : 멈춤 / 볼륨 + : 계속" | 볼륨 − (짧게·길게) → 4.5 멈춤. 볼륨 + 짧게 → 계속 |
 | `TrackingHold` | `ISpaceProvider.Ready`가 false가 됨(L5는 `PauseReason.TrackingHold`로 일시정지, I13) | "멈추세요" 표시(4.6). 건물 가상 물체를 숨긴다 | Ready가 돌아옴 → 원래 상태. `tracking.lost_grace_s`(`runtime.json`)를 넘김 → 4.6 표 |
 
 **정렬 상태**(`AlignmentState`)
@@ -192,6 +192,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 3. L5 상태가 PreFire·Fire가 아니면 버린다(`ignored`, `not_training`. 브리핑 중도 여기). 일시정지 중(`AbortConfirm`, `TrackingHold`)이면 버린다(`ignored`, `paused`).
 4. `target_id`가 이 맵에 없으면 버린다(`ignored`, 이유 `unknown_target`).
 5. 아래 표로 의도를 만들어 `MobilePlatform.Raise`로 넘긴다. `Source`는 `button` → `Button`, `staff` → `Staff`. `PressId`, `ServerTime`을 채운다. `IntentHandled`가 `applied`면 `applied`, 아니면 `rejected` + L5의 이유(예 `no_towel`, `already_done`)로 ack.
+   - 수건은 의도가 둘(`Grab`, `TowelToggle`)이고 `PressId`가 같다. 두 `IntentHandled`를 모두 받은 뒤 ack를 한 번 보낸다. 하나라도 반영되면 `applied`(`t`는 반영된 의도의 값), 둘 다 거절되면 `rejected` + 마지막 의도의 이유다(I6).
 6. `press_id`를 처리한 목록에 넣는다. 목록은 run이 끝나면 비운다.
 
 | 대상 (`floor_map` 기물 `kind` 또는 `e_`) | 낼 의도 | L4가 더 보는 것 |
@@ -267,7 +268,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 ### 4.8 학생 번호
 
 - 형식은 `학년-반-번호`(예 `2-3-15`)다. 기존 `participant_code`(16자)에 넣는다. 정규식은 I12의 것(계약 파일에 고정)을 폰도 보내기 전에 쓴다. 서버가 정규화한 `participant_code`를 응답으로 준다.
-- 입력: 학년 `participant.max_grade`, 반 `participant.max_class`, 번호 `participant.max_number`(서버 값과 같게)까지 고르는 숫자 버튼. 자판은 쓰지 않는다.
+- 입력: 학년 `participant.max_grade`, 반 `participant.max_class`, 번호 `participant.max_number`(`mobile_runtime.json`, 서버도 같은 파일을 읽는다)까지 고르는 숫자 버튼. 자판은 쓰지 않는다.
 - "다음 학생"은 앞 학생의 번호 + 1을 채운다. 선생님은 확인만 누른다.
 - 학생 번호는 서버 session에만 있다. 폰은 RUN_START에 넣지 않는다(I8, D6). 결과 화면과 진단 로그 `session` 줄에는 남기지 않는다. 폰에 남는 학생 정보는 서버로 아직 못 보낸 run의 요청 본문뿐이고, 보내면 지운다.
 
@@ -311,7 +312,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 4xx | 그 묶음을 버리지 않는다(지금은 버림). 진단 로그에 남기고 그 run 전송을 멈춘다. 결과 화면에 "서버 거절: 선생님 확인"을 보인다 |
 | run 끝 | 이벤트를 다 보낸 뒤 `finish`(I9). 그다음 `report`(LLM 문장, `network.report_timeout_s`). 문장이 늦으면 결과 화면은 점수와 문장 틀로 먼저 보인다(있음) |
 | 앱을 다시 켬 | `runs/pending.json`에 남은 run을 이어 보낸다. 다 보내면 그 항목을 지운다 |
-| WS 끊김 | **멈추지 않는다.** 훈련은 계속하고 이벤트는 쌓았다가 다시 보낸다. 지금의 ping 감시 일시정지(`ServerDisconnected`)는 폰에서 쓰지 않는다. 화면 구석에 "서버 연결 끊김"만 보인다. `network.lost_abort_s`(`runtime.json`)를 넘기면 L5가 ABORT(system, network) |
+| WS 끊김 | **멈추지 않는다.** 훈련은 계속하고 이벤트는 쌓았다가 다시 보낸다. 지금의 ping 감시 일시정지(`ServerDisconnected`)는 폰에서 쓰지 않는다. L4는 I14 `NetworkConnected`를 false로 넣고, 돌아오면 true로 넣는다. 화면 구석에 "서버 연결 끊김"만 보인다. `network.lost_abort_s`(`runtime.json`)를 넘기면 L5가 ABORT(system, network) |
 | 상태 보고 | WS `status`를 `network.ws_status_interval_s`마다(있음). 선택 칸 `phase`(I12 값)를 더한다 |
 
 ## 5. 데이터 형식과 설정 키
@@ -395,7 +396,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `lens_fit.step_mm` | 학생별 렌즈 간격 한 번 누름의 변화 |
 | `lens_fit.min_mm`, `lens_fit.max_mm` | 학생별 렌즈 간격 범위 |
 | `lens_fit.done_hold_s` | "하나로 보임" 볼륨 + 길게 시간 |
-| `participant.max_grade`, `.max_class`, `.max_number` | 학생 번호 고르기 범위 (서버 같은 이름 값과 맞춤) |
+| `participant.max_grade`, `.max_class`, `.max_number` | 학생 번호 범위 (3 / 20 / 60). 서버도 이 파일에서 읽는다(I12) |
 | `end.touch_unlock_s` | 끝·정렬 잃음 화면에서 터치를 받기 시작하는 시간 |
 | `night.enabled`, `night.camera_brightness`, `night.min_camera_brightness` | 밤 연출 기본값과 카메라 영상 밝기 하한 |
 | `safety.door_outline_width_m`, `safety.door_outline_color` | 문틀 윤곽 |
@@ -523,7 +524,7 @@ L2, L5가 없어도 시험할 수 있게 한다.
   1. 맵 목록 → 내려받기 → 정렬(가짜 A·B) → 학생 → 예약 → 착용 단계(볼륨 키) → 브리핑 → 훈련 → 버튼 `press`로 소화기 듦 → 볼륨 + 누름 동안 `SprayHeld` → 대피 → 결과 → 다음 학생(장면을 다시 읽지 않음, 정렬 유지)
   2. 착용 중 터치 20번 → 상태 그대로, 예외 0
   3. 각 착용 상태에서 볼륨 − 길게 → 확인 → 멈춤 → 끝 화면 → 맞는 다음 화면. 교관 `abort` → 확인 없이 끝 화면
-  4. 같은 `press_id` 두 번, 브리핑 중 press(`ignored: not_training`), 일시정지 중 press(`paused`), 수건 없이 수도(`rejected: no_towel`) → ack 내용
+  4. 같은 `press_id` 두 번, 브리핑 중 press(`ignored: not_training`), 일시정지 중 press(`paused`), 수건 없이 수도(`rejected: no_towel`), 수건 버튼(의도 둘, ack 한 번 `applied`), 수건 버튼 두 번째 누름(`rejected: already_done`) → ack 내용
   5. 추적 끊김 `lost_grace_s`보다 짧게 → 이어 감. 길게 → ABORT `tracking_lost`, 정렬 `None`
   6. WS 끊김 → 훈련 계속(일시정지 없음) → `lost_abort_s` → ABORT `network`. 서버 끊긴 동안 쌓인 이벤트가 다시 연결 뒤 빠짐없이 감
   7. 앱 종료 뒤 다시 켬 → `pending.json`의 run을 이어 보냄
@@ -591,3 +592,5 @@ L2, L5가 없어도 시험할 수 있게 한다.
 **INTERFACES v1에 모두 반영됨**(R1은 "안 함": Tutorial을 쓰지 않아 필요 없음. R2는 `result` 3값으로 바꿔 채택. R3~R11 채택, R7은 I14). 망 끊김(U11)은 "멈추지 않음"으로 정해졌다.
 
 남은 차이: 없음.
+
+> 12/17: INTERFACES **v1.2**에 맞춰 본문을 고쳤다. 무엇이 바뀌었는지는 INTERFACES "v1.2에서 정한 것"에 있다.

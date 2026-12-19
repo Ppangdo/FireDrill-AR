@@ -259,7 +259,7 @@ X-Button-Token: <BUTTON_TOKENS의 btn_01 토큰>
 | `schema_version` | 정수 | 1 | 있음 |
 | `seq` | 정수 ≥1 | 이번 부팅에서 몇 번째 누름인가 | 있음 |
 | `held_ms` | 정수 ≥0 | 누르고 있던 시간. 상한에서 보냈으면 `button.max_hold_ms` | 있음 |
-| `battery_pct` | 정수 0~100 | 보낼 때의 배터리 | 있음 |
+| `battery_pct` | 정수 0~100 | 보낼 때의 배터리. 잴 수 없으면 `null` | 있음 |
 | `fw` | 문자열 | `fdbtn-<버전>+<커밋 7자>` | 있음 |
 | `boot` | 정수 ≥1 | 부팅 번호. 중복 키는 `(button_id, boot, seq)` | 있음 |
 | `age_ms` | 정수 ≥0 (선택, 늘 보냄) | 뗀 순간(또는 상한 도달)부터 이 시도를 보낸 순간까지. 재전송마다 커진다. 서버는 `buttons.max_press_age_ms`를 넘으면 `too_old` | 있음 |
@@ -269,8 +269,8 @@ X-Button-Token: <BUTTON_TOKENS의 btn_01 토큰>
 
 | 응답 | 버튼이 하는 일 |
 | --- | --- |
-| 200 `{accepted: true, routed, press_id, reason?}` | 성공. 초록 1번. `routed`는 LED로 구분하지 않는다. `routed: false`의 `reason`(`unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`)은 교관 화면에서 본다. 버튼은 `press_id`, `routed`, `reason`을 시리얼 로그에 남긴다 |
-| 200 `{accepted: false}` | 성공으로 치고 재전송하지 않는다. 시리얼 로그에 남긴다 |
+| 200 `{accepted: true, routed, press_id, reason?}` | 성공. 초록 1번. `routed`는 LED로 구분하지 않는다. `routed: false`의 `reason`(`unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`, `ambiguous`)은 교관 화면에서 본다. 버튼은 `press_id`, `routed`, `reason`을 시리얼 로그에 남긴다 |
+| 200 `{accepted: false}` | 서버는 보내지 않는 값이다(I5). 오더라도 성공으로 치고 재전송하지 않는다. 시리얼 로그에 남긴다 |
 | 401 `bad_token`(`BUTTON_TOKENS`에 없는 버튼 포함), 422 `invalid`, 그 밖의 4xx(409·429 빼고) | 재전송 안 함. 설정 오류 표시. 시리얼 로그에 `error.code` |
 | 409, 429, 5xx | 재전송 |
 | 시간 초과(`button.http_timeout_ms`), 연결 실패, 응답을 못 읽음 | 재전송. 서버가 처리했는데 응답만 잃었을 수 있으므로 같은 `boot`·`seq`로 보낸다. 서버는 같은 키에 처음 응답(같은 `press_id`)을 그대로 돌려준다 |
@@ -541,7 +541,7 @@ L2·L4가 없어도 L3를 시험할 수 있고, 반대로 버튼 없이 L2·L4·
 | 4 heartbeat 응답 `heartbeat_s`, `stay_awake` | I5 |
 | 5 `BUTTON_TOKENS`(`btn_id:token,...`), 401 `bad_token` | 공통 규칙 |
 | 6 지연 시작점 = 뗀 순간(또는 상한 도달) | I5 |
-| 7 `routed: false`의 `reason` | I5 (값 이름은 v1: `unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`) |
+| 7 `routed: false`의 `reason` | I5 (값 이름은 v1: `unpaired`, `no_active_run`, `debounced`, `device_offline`, `too_old`, v1.1에서 `ambiguous`) |
 | 8 설정 키 | 설정 키 표 (`buttons.max_press_age_ms`, 펌웨어 키 `button.max_hold_ms`) |
 
 v1에서 더해진 것도 따른다: press 응답의 `press_id`, press 본문의 `prev_rtt_ms`(L2 요청).
@@ -554,3 +554,5 @@ v1에서 더해진 것도 따른다: press 응답의 `press_id`, press 본문의
 - [ESP-IDF: ESP32-C3 Wi‑Fi 저전력 모드](https://docs.espressif.com/projects/esp-idf/en/latest/esp32c3/api-guides/low-power-mode/low-power-mode-wifi.html): DTIM별 modem sleep·자동 light sleep 평균 전류
 - [esptool 문서 (ESP32-C3)](https://docs.espressif.com/projects/esptool/en/latest/esp32c3/): `write-flash`, 오프셋
 - [WebSerial ESPTool](https://github.com/Jason2866/WebSerial_ESPTool): 브라우저로 올리기(대안)
+
+> 12/17: INTERFACES **v1.2**에 맞춰 본문을 고쳤다. 무엇이 바뀌었는지는 INTERFACES "v1.2에서 정한 것"에 있다.
