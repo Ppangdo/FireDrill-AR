@@ -8,11 +8,15 @@ from functools import cached_property
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = SERVER_DIR.parent
 CONFIG_DIR = REPO_DIR / "unity" / "Assets" / "FireDrill" / "Config"
+
+
+CANCEL_REASON_MAX = 32
 
 
 class Settings(BaseSettings):
@@ -37,6 +41,10 @@ class Settings(BaseSettings):
     report_effort: Literal["low", "medium", "high"] = "medium"
     report_max_tokens: int = 8000
     report_timeout_s: float = 10.0
+
+    runs_stale_s: float = Field(default=60, gt=0, allow_inf_nan=False)
+    runs_reap_interval_s: float = Field(default=5, gt=0, allow_inf_nan=False)
+    runs_activity_flush_s: float = Field(default=10, gt=0, allow_inf_nan=False)
 
     ws_ping_interval_s: float = 2.0
 

@@ -49,11 +49,11 @@ class DeviceHub:
         st = self.states.setdefault(device_id, DeviceState())
         st.status, st.status_at = status, time.monotonic()
 
-    async def abort(self, device_id: str, by: str = "staff") -> bool:
+    async def abort(self, device_id: str, by: str = "staff", reason: str | None = None) -> bool:
         conn = self.conns.get(device_id)
         if conn is None:
             return False
-        await conn.send(WsAbort(by=by).model_dump(exclude_none=True))  # v1 message unchanged
+        await conn.send(WsAbort(by=by, reason=reason).model_dump(exclude_none=True))  # v1 message unchanged
         return True
 
     async def ping_loop(self, conn: DeviceConn, interval_s: float) -> None:
