@@ -541,7 +541,7 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 | --- | --- | --- |
 | X1 | 한 맵에 시나리오 여러 개 | **1개로 시작.** v1 묶음은 시나리오 1개. 불 위치를 바꾸려면 맵 새 버전을 올린다. 불·NPC 위치 기준을 시나리오로 옮기는 일은 v2로 미룬다 |
 | X2 | extinguish 항목을 켤지 (`mvp_only` 해제) | **끈다.** 지금처럼 해당 없음. 기존 표준 로그 3종의 기대값은 바뀌지 않는다 |
-| X3 | 새 표준 로그 3종의 기대값 | **생성 후 승인.** 구현 때 `gen_golden.py`로 만들어 실제 값을 확인한 뒤 사람이 승인한다. 손 계산 참고값: `button_run` escaped 100%, `nocheck_run` escaped 64%, `tracking_lost_run` aborted 36% |
+| X3 | 새 표준 로그 3종의 기대값 | **승인함(2026-12-23).** 생성한 값이 아래 참고값과 같다. 구현 때 `gen_golden.py`로 만들어 실제 값을 확인한 뒤 사람이 승인한다. 손 계산 참고값: `button_run` escaped 100%, `nocheck_run` escaped 64%, `tracking_lost_run` aborted 36% |
 | X4 | 스캔 기기와 Mac·Xcode | **LiDAR 기기만 있다.** Mac이 없어 스캔 앱을 빌드하지 않는다. RoomPlan을 쓰는 **기존 앱** 중 방 구조(벽·문·통로)를 파일로 내보내는 것을 골라 I1로 삼는다. 앱과 형식은 L1이 조사해 정한다(아래 I1) |
 | X5 | 설정 기본값 | **제안값대로 시작**하고 현장 시험 뒤 조정한다. 값은 아래 표 |
 

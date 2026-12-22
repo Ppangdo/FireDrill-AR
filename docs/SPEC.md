@@ -830,9 +830,9 @@ PC 데모에서 서버 없이 실행하면(`offline: true`) WebSocket 일시정�
 | `model_run.jsonl` | 수건을 적셔 착용, 민지 동행, 준호에게 경고, 경보, 낮은 자세로 남쪽 계단 탈출 | escaped, MVP 8항목 모두 좋음, 100% |
 | `fail_run.jsonl` | 가방 챙기기, 확인 없이 문 열기, NPC 무시, 엘리베이터 앞에서 기다리다 쓰러짐 | failed, 소지품만 보통·나머지 미흡, 6% |
 | `na_run.jsonl` | 남쪽 복도에서 단서 직후 계단 문을 확인하고 바로 탈출 | escaped, 코·입 보호·자세는 해당 없음, 알리기·타인 돕기는 미흡, 69% |
-| `button_run.jsonl` | 버튼으로 수건 착용 후 적시기, 교관 경보, 302호 문 제외·남쪽 계단 문 확인 | escaped, MVP 8항목 모두 좋음, 100% (승인 대기) |
-| `nocheck_run.jsonl` | 손잡이 버튼 없는 남쪽 계단 문만 통과 | escaped, 문 확인 해당 없음, 64% (승인 대기) |
-| `tracking_lost_run.jsonl` | 남쪽 복도에서 발화 후 t=22에 추적 상실, 유예 시간 초과로 시스템 중단 | aborted, 36% (승인 대기) |
+| `button_run.jsonl` | 버튼으로 수건 착용 후 적시기, 교관 경보, 302호 문 제외·남쪽 계단 문 확인 | escaped, MVP 8항목 모두 좋음, 100% |
+| `nocheck_run.jsonl` | 손잡이 버튼 없는 남쪽 계단 문만 통과 | escaped, 문 확인 해당 없음, 64% |
+| `tracking_lost_run.jsonl` | 남쪽 복도에서 발화 후 t=22에 추적 상실, 유예 시간 초과로 시스템 중단 | aborted, 36% |
 
 표준 로그의 연기 값은 화재 엔진이 아니라 생성기(`gen_golden.py`)의 고정 공식이다. 표준 로그는 평가기만 시험하므로 화재 수치를 바꿔도 다시 만들 필요가 없다.
 

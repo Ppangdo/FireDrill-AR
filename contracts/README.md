@@ -7,7 +7,7 @@
 | `../unity/Assets/FireDrill/Core/Contracts/` | C# DTO·인터페이스 (`FireDrill.Core`, UnityEngine 없음) |
 | `../unity/Assets/FireDrill/Runtime/Contracts/` | 플랫폼 어댑터 인터페이스 (`IPlayerRig`, `IInteractionSource`, `ISpaceProvider`) |
 | `../server/app/schemas.py` | 서버 API Pydantic 모델 |
-| `golden/` | 표준 로그 6종 + 기대 평가(기존 `model_run`, `fail_run`, `na_run`과 승인 대기 중인 `button_run`, `nocheck_run`, `tracking_lost_run`), 화재 참조 궤적 `fire_demo.trace.json` (모두 `gen_golden.py`로 생성) |
+| `golden/` | 표준 로그 6종 + 기대 평가(기존 `model_run`, `fail_run`, `na_run`, v2에서 더한 `button_run`, `nocheck_run`, `tracking_lost_run`), 화재 참조 궤적 `fire_demo.trace.json` (모두 `gen_golden.py`로 생성) |
 | `playscripts/` | 자동 플레이 스크립트 (15.2). `walk_play`는 3단계 통과 조건용, `model_play`·`fail_play`는 4·6단계 통과 조건(결말·항목별 등급·NPC 결과), `tutorial_play`는 7단계(Boot부터 Report까지) |
 | `tools/gen_golden.py` | 표준 로그 생성기 (stdlib) |
 | `tools/ref_eval.py` | 참조 평가기. C# Evaluator는 이것과 같은 등급을 내야 한다 |

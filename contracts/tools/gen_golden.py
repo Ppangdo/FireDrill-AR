@@ -367,7 +367,7 @@ EXPECTED = {
                    "nose_mouth": "na", "low_posture": "na", "extinguish": "na", "blocked_response": "na",
                    "belongings": "good", "warn_others": "poor"},
     },
-    # X3 approval candidates, independent of ref_eval.
+    # X3: approved by the user on 2026-12-23. Written by hand, independent of ref_eval.
     "button_run": {
         "description": "버튼으로 수건 착용·적시기, 교관 경보, 302호 문 통과 후 남쪽 계단 손잡이 확인",
         "outcome": "escaped", "total_pct": 100,
