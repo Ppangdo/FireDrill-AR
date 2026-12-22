@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import csv
+import hmac
 import io
 import json
 import logging
@@ -21,7 +22,7 @@ from pydantic import ValidationError
 from sqlmodel import Session, func, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import schemas as api
+from . import maps, schemas as api
 from .db import Building, EvaluationRow, EventRow, ReportRow, Run, TrainingSession, init_db, make_engine, utcnow
 from .devices import DeviceHub
 from .llm import LlmBackend, LlmRelay
@@ -31,7 +32,7 @@ log = logging.getLogger("firedrill")
 
 _AUTO: Any = object()
 
-STATUS_CODES = {401: "bad_token", 404: "not_found", 422: "invalid", 502: "llm_error", 504: "llm_timeout"}
+STATUS_CODES = {413: "too_large", 401: "bad_token", 404: "not_found", 422: "invalid", 502: "llm_error", 504: "llm_timeout"}
 
 
 class ApiError(Exception):
@@ -84,11 +85,13 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
     def device_token(request: Request) -> str:
         """X-Device-Token header (or ?token= for the staff page opened in a phone browser)."""
         token = request.headers.get("x-device-token") or request.query_params.get("token")
-        if not token or token not in settings.tokens:
-            raise ApiError(401, "missing or unknown X-Device-Token")
-        return settings.tokens[token]
+        for known, device in settings.tokens.items():
+            if token and hmac.compare_digest(token.encode(), known.encode()):
+                return device
+        raise ApiError(401, "missing or unknown X-Device-Token")
 
     auth = [Depends(device_token)]
+    app.include_router(maps.router(settings, engine, auth))
 
     def get_run(s: Session, rid: str) -> Run:
         run = s.get(Run, rid)

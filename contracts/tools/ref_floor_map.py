@@ -1,7 +1,7 @@
 """Reference floor_map -> zone_graph conversion and reference checks (SPEC_MOBILE 4.3).
 
 Mirror of unity/Assets/FireDrill/Core/FloorMap/FloorMapConverter.cs. Both must give the same
-zone graph and report the same field paths. Issues are (path, message) tuples; map paths start
+zone graph and report the same field paths. Issues are (path, code, level, message) tuples; map paths start
 with "$", scenario paths with "scenario".
 
     uv run --project server python contracts/tools/ref_floor_map.py [floor_map.json]
@@ -59,17 +59,20 @@ def zone_at(fm, x: float, z: float):
     return None
 
 
+Issue = tuple[str, str, str, str]
+
+
 def _dupes(items, path: str, issues):
     seen = set()
     for i, it in enumerate(items):
         if it["id"] in seen:
-            issues.append((f"{path}[{i}].id", f'duplicate id "{it["id"]}"'))
+            issues.append((f"{path}[{i}].id", "schema_invalid", "error", f'duplicate id "{it["id"]}"'))
         seen.add(it["id"])
 
 
-def check(fm) -> list[tuple[str, str]]:
+def _legacy_checks(fm) -> list[Issue]:
     """Reference checks inside one floor map. Empty list = can be converted and saved."""
-    issues: list[tuple[str, str]] = []
+    issues: list[Issue] = []
     zones = {z["id"] for z in fm["zones"]}
     edges = {e["id"] for e in fm["edges"]}
     objects = {o["id"] for o in fm["objects"]}
@@ -78,51 +81,148 @@ def check(fm) -> list[tuple[str, str]]:
 
     a, b, base = fm["anchors"]["A"]["pos"], fm["anchors"]["B"]["pos"], fm["anchors"]["baseline_m"]
     if any(abs(v) > ANCHOR_TOLERANCE_M for v in a):
-        issues.append(("$.anchors.A.pos", "A is the origin and must be [0, 0, 0]"))
+        issues.append(("$.anchors.A.pos", "schema_invalid", "error", "A is the origin and must be [0, 0, 0]"))
     if abs(b[0]) > ANCHOR_TOLERANCE_M or abs(b[1]) > ANCHOR_TOLERANCE_M or abs(b[2] - base) > ANCHOR_TOLERANCE_M:
-        issues.append(("$.anchors.B.pos", f"B must be [0, 0, baseline_m={base}]"))
+        issues.append(("$.anchors.B.pos", "schema_invalid", "error", f"B must be [0, 0, baseline_m={base}]"))
 
     for i, z in enumerate(fm["zones"]):
         if polygon_area(z["polygon"]) <= 0:
-            issues.append((f"$.zones[{i}].polygon", "must be counter-clockwise seen from above (positive area)"))
+            issues.append((f"$.zones[{i}].polygon", "schema_invalid", "error", "must be counter-clockwise seen from above (positive area)"))
     if not any(z["type"] == "exit" for z in fm["zones"]):
-        issues.append(("$.zones", "needs at least one zone of type exit"))
+        issues.append(("$.zones", "no_exit", "error", "needs at least one zone of type exit"))
 
     for i, e in enumerate(fm["edges"]):
         p = f"$.edges[{i}]"
         for side in ("from", "to"):
             if e[side] not in zones:
-                issues.append((f"{p}.{side}", f'unknown zone "{e[side]}"'))
+                issues.append((f"{p}.{side}", "edge_side_missing", "error", f'unknown zone "{e[side]}"'))
         if e["from"] == e["to"]:
-            issues.append((f"{p}.to", "an edge must join two different zones"))
+            issues.append((f"{p}.to", "edge_same_zone", "error", "an edge must join two different zones"))
         sfh = e.get("side_from_handle")
         if sfh is not None and sfh not in (e["from"], e["to"]):
-            issues.append((f"{p}.side_from_handle", f'"{sfh}" is not one of the edge\'s zones'))
+            issues.append((f"{p}.side_from_handle", "edge_side_missing", "error", f'"{sfh}" is not one of the edge\'s zones'))
         l, r = e["jamb_left"], e["jamb_right"]
         if math.hypot(r[0] - l[0], r[2] - l[2]) <= 0:
-            issues.append((f"{p}.jamb_right", "must differ from jamb_left on the floor"))
+            issues.append((f"{p}.jamb_right", "schema_invalid", "error", "must differ from jamb_left on the floor"))
         top = e.get("top_y")
         if top is not None and top <= max(l[1], r[1]):
-            issues.append((f"{p}.top_y", "must be above both jamb points"))
+            issues.append((f"{p}.top_y", "schema_invalid", "error", "must be above both jamb points"))
 
     for i, o in enumerate(fm["objects"]):
         if o["zone"] not in zones:
-            issues.append((f"$.objects[{i}].zone", f'unknown zone "{o["zone"]}"'))
+            issues.append((f"$.objects[{i}].zone", "schema_invalid", "error", f'unknown zone "{o["zone"]}"'))
     for i, n in enumerate(fm["npcs"]):
         if n["zone"] not in zones:
-            issues.append((f"$.npcs[{i}].zone", f'unknown zone "{n["zone"]}"'))
+            issues.append((f"$.npcs[{i}].zone", "schema_invalid", "error", f'unknown zone "{n["zone"]}"'))
     if fm["fire"]["origin_zone"] not in zones:
-        issues.append(("$.fire.origin_zone", f'unknown zone "{fm["fire"]["origin_zone"]}"'))
+        issues.append(("$.fire.origin_zone", "schema_invalid", "error", f'unknown zone "{fm["fire"]["origin_zone"]}"'))
     known = zones | edges | objects
     for i, c in enumerate(fm["checks"]):
         if c["target"] not in known:
-            issues.append((f"$.checks[{i}].target", f'unknown id "{c["target"]}"'))
+            issues.append((f"$.checks[{i}].target", "schema_invalid", "error", f'unknown id "{c["target"]}"'))
     return issues
 
 
-def check_scenario(fm, scenario) -> list[tuple[str, str]]:
+def _segments(poly):
+    return zip(poly, poly[1:] + poly[:1])
+
+
+def _distance(x, z, poly):
+    def distance(a, b):
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        length2 = dx * dx + dz * dz
+        t = ((x - a[0]) * dx + (z - a[1]) * dz) / length2 if length2 else 0
+        t = max(0, min(1, t))
+        return math.hypot(x - a[0] - t * dx, z - a[1] - t * dz)
+    return min(distance(a, b) for a, b in _segments(poly))
+
+
+def _overlap(a, b):
+    """Vertical slabs split at vertices and crossings. Within a slab the
+    intersection length is linear, even for concave simple polygons."""
+    for axis in (0, 1):
+        u, v = [p[axis] for p in a], [p[axis] for p in b]
+        if max(min(u), min(v)) >= min(max(u), max(v)):
+            return 0
+
+    def lines(poly):
+        for (x, z), (u, v) in _segments(poly):
+            if x != u:
+                slope = (v - z) / (u - x)
+                yield min(x, u), max(x, u), slope, z - slope * x
+
+    left, right = list(lines(a)), list(lines(b))
+    cuts = {x for x, _ in a + b}
+    for lo, hi, m, c in left:
+        for l2, h2, n, d in right:
+            if m != n:
+                x = (d - c) / (m - n)
+                if max(lo, l2) < x < min(hi, h2):
+                    cuts.add(x)
+
+    def spans(lines, x):
+        zs = sorted(m * x + c for lo, hi, m, c in lines if lo < x < hi)
+        return list(zip(zs[::2], zs[1::2]))
+
+    area = 0
+    cuts = sorted(cuts)
+    for lo, hi in zip(cuts, cuts[1:]):
+        x = (lo + hi) / 2
+        first, second = spans(left, x), spans(right, x)
+        area += (hi - lo) * sum(max(0, min(v, t) - max(u, s))
+                                for u, v in first for s, t in second)
+    return area
+
+
+def check(fm, min_baseline_m=0, edge_zone_snap_m=math.inf, zone_overlap_m2=0) -> list[Issue]:
+    issues = _legacy_checks(fm)
+    zones = {z["id"]: z["polygon"] for z in fm["zones"]}
+    adj = {key: set() for key in zones}
+    exits = {z["id"] for z in fm["zones"] if z["type"] == "exit"}
+    if fm["anchors"]["baseline_m"] < min_baseline_m:
+        issues.append(("$.anchors.baseline_m", "baseline_short", "error", "baseline is too short"))
+    for i, e in enumerate(fm["edges"]):
+        path = f"$.edges[{i}]"
+        if e["type"] == "door" and e.get("handle") is None:
+            issues.append((path + ".handle", "door_handle_missing", "error", "door needs a handle"))
+        u, v = e["from"], e["to"]
+        if u in zones and v in zones and u != v:
+            adj[u].add(v)
+            adj[v].add(u)
+            l, r = e["jamb_left"], e["jamb_right"]
+            x, z = (l[0] + r[0]) / 2, (l[2] + r[2]) / 2
+            if any(_distance(x, z, zones[k]) > edge_zone_snap_m for k in (u, v)):
+                issues.append((path, "edge_far_from_zones", "error", "edge centre too far from zone boundary"))
+
+    def reachable(start):
+        seen, stack = set(start), list(start)
+        while stack:
+            for nxt in adj[stack.pop()] - seen:
+                stack.append(nxt)
+                seen.add(nxt)
+        return seen
+
+    connected = reachable([next(iter(zones))]) if zones else set()
+    safe = reachable(exits)
+    for i, zone in enumerate(fm["zones"]):
+        path, poly = f"$.zones[{i}]", zone["polygon"]
+        if zone["type"] not in ("room", "corridor", "stair", "elevator_lobby", "exit", "refuge"):
+            issues.append((path + ".type", "zone_type_unknown", "error", "unknown zone type"))
+        if zone["id"] not in connected:
+            issues.append((path, "zone_unreachable", "error", "unreachable from first zone"))
+        if exits and zone["id"] not in safe:
+            issues.append((path, "no_exit_path", "error", "no path to an exit"))
+        if "spawn" in zone and not contains(poly, zone["spawn"][0], zone["spawn"][2]):
+            issues.append((path + ".spawn", "spawn_outside", "error", "spawn outside zone"))
+        for other in fm["zones"][:i]:
+            if _overlap(poly, other["polygon"]) > zone_overlap_m2:
+                issues.append((path + ".polygon", "zone_overlap", "error", f'overlaps {other["id"]}'))
+    return issues
+
+
+def check_scenario(fm, scenario) -> list[Issue]:
     """Everything the scenario needs must exist in the map (SPEC_MOBILE 4.3)."""
-    issues: list[tuple[str, str]] = []
+    issues: list[Issue] = []
     zones = {z["id"] for z in fm["zones"]}
     edges = {e["id"] for e in fm["edges"]}
     objects = {o["id"] for o in fm["objects"]}
@@ -130,23 +230,23 @@ def check_scenario(fm, scenario) -> list[tuple[str, str]]:
 
     def zone(path, zid):
         if zid not in zones:
-            issues.append((path, f'unknown zone "{zid}"'))
+            issues.append((path, "schema_invalid", "error", f'unknown zone "{zid}"'))
 
     def edge(path, eid):
         if eid not in edges:
-            issues.append((path, f'unknown edge "{eid}"'))
+            issues.append((path, "schema_invalid", "error", f'unknown edge "{eid}"'))
 
     if scenario["building_id"] != fm["building_id"]:
-        issues.append(("scenario.building_id", f'"{scenario["building_id"]}" is not the map building "{fm["building_id"]}"'))
+        issues.append(("scenario.building_id", "bundle_floor_mismatch", "error", f'"{scenario["building_id"]}" is not the map building "{fm["building_id"]}"'))
     for key in ("player_spawn", "retry_spawn"):
         if key in scenario:
             pos = scenario[key]["pos"]
             if zone_at(fm, pos[0], pos[2]) is None:
-                issues.append((f"scenario.{key}.pos", "is not inside any zone"))
+                issues.append((f"scenario.{key}.pos", "spawn_outside", "error", "is not inside any zone"))
     origin = scenario["fire"]["origin_zone"]
     zone("scenario.fire.origin_zone", origin)
     if fm["fire"]["origin_zone"] != origin:
-        issues.append(("$.fire.origin_zone", f'"{fm["fire"]["origin_zone"]}" differs from scenario.fire.origin_zone "{origin}"'))
+        issues.append(("$.fire.origin_zone", "schema_invalid", "error", f'"{fm["fire"]["origin_zone"]}" differs from scenario.fire.origin_zone "{origin}"'))
     for eid in scenario["initial_doors"]:
         edge(f"scenario.initial_doors.{eid}", eid)
     for i, eid in enumerate(scenario["blocked_edges"]):
@@ -157,18 +257,18 @@ def check_scenario(fm, scenario) -> list[tuple[str, str]]:
         if "home_zone" in n:
             zone(f"scenario.npcs[{i}].home_zone", n["home_zone"])
         if n["id"] not in npcs:
-            issues.append(("$.npcs", f'missing "{n["id"]}" required by scenario.npcs[{i}]'))
+            issues.append(("$.npcs", "schema_invalid", "error", f'missing "{n["id"]}" required by scenario.npcs[{i}]'))
     for i, t in enumerate(scenario.get("tuning_targets", [])):
         zone(f"scenario.tuning_targets[{i}].zone", t["zone"])
     tut = scenario.get("tutorial")
     if tut:
         if tut["errand_object"] not in objects:
-            issues.append(("scenario.tutorial.errand_object", f'unknown object "{tut["errand_object"]}"'))
+            issues.append(("scenario.tutorial.errand_object", "schema_invalid", "error", f'unknown object "{tut["errand_object"]}"'))
         zone("scenario.tutorial.return_zone", tut["return_zone"])
     return issues
 
 
-def anchor_clearance(fm, min_anchor_to_door: float) -> list[tuple[str, str]]:
+def anchor_clearance(fm, min_anchor_to_door: float) -> list[Issue]:
     """Edges whose jamb points lie within min_anchor_to_door of A or B (horizontal).
     Such an edge only repeats the alignment, so it cannot serve as an independent check."""
     base = fm["anchors"]["baseline_m"]
@@ -178,15 +278,15 @@ def anchor_clearance(fm, min_anchor_to_door: float) -> list[tuple[str, str]]:
             x, _, z = e[side]
             d = min(math.hypot(x, z), math.hypot(x, z - base))
             if d < min_anchor_to_door:
-                near.append((f"$.edges[{i}].{side}", f"{d:.2f} m from an anchor (< {min_anchor_to_door} m)"))
+                near.append((f"$.edges[{i}].{side}", "anchor_near_door", "warn", f"{d:.2f} m from an anchor (< {min_anchor_to_door} m)"))
     return near
 
 
 def to_zone_graph(fm) -> dict:
     """center = jamb midpoint [x, z], width = horizontal jamb distance, wall_axis = nearer axis of the jambs."""
-    issues = check(fm)
+    issues = _legacy_checks(fm)
     if issues:
-        raise ValueError("; ".join(f"{p}: {m}" for p, m in issues))
+        raise ValueError("; ".join(f"{p}: {m}" for p, _, _, m in issues))
     zones = []
     for z in fm["zones"]:
         out = {k: z[k] for k in ("id", "type", "name", "polygon", "ceiling_h")}
