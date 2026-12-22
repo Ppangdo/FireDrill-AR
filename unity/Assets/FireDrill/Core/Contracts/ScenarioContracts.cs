@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Newtonsoft.Json;
 
 namespace FireDrill.Core
 {
@@ -11,6 +12,10 @@ namespace FireDrill.Core
         public int SchemaVersion { get; set; }
         public string Id { get; set; }
         public string BuildingId { get; set; }
+        /// <summary>v2 (INTERFACES I3), optional: Korean display name. Null = not given, and not written back.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public string Title { get; set; }
+        /// <summary>v2 (INTERFACES I3), optional. Null = the phone uses its night.* settings.</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public LightingSetup Lighting { get; set; }
         public SpawnPoint PlayerSpawn { get; set; }
         public SpawnPoint RetrySpawn { get; set; }
         public FireSetup Fire { get; set; }
@@ -23,6 +28,13 @@ namespace FireDrill.Core
         /// <summary>What fire.json must achieve here; checked by contracts/tools/ref_fire.py and the Stage 1 engine tests.</summary>
         public List<TuningTarget> TuningTargets { get; set; } = new List<TuningTarget>();
         public float TimeoutS { get; set; }
+
+        public enum LightingMode { Day, Night }
+        public sealed class LightingSetup
+        {
+            [JsonProperty(Required = Required.Always)] public LightingMode Mode { get; set; }
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)] public float? CameraBrightness { get; set; }
+        }
 
         public enum DoorAction { BurstOpen, Open, Close }
         public sealed class DoorEvent { public string Edge { get; set; } public float AtS { get; set; } public DoorAction Action { get; set; } }

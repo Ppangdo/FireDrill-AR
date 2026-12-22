@@ -53,7 +53,7 @@ class DeviceHub:
         conn = self.conns.get(device_id)
         if conn is None:
             return False
-        await conn.send(WsAbort(by=by).model_dump())
+        await conn.send(WsAbort(by=by).model_dump(exclude_none=True))  # v1 message unchanged
         return True
 
     async def ping_loop(self, conn: DeviceConn, interval_s: float) -> None:
@@ -70,7 +70,7 @@ class DeviceHub:
             out.append({
                 "device_id": device_id,
                 "connected": device_id in self.conns,
-                "status": st.status.model_dump() if st.status else None,
+                "status": st.status.model_dump(exclude={"phase"} if st.status.phase is None else None) if st.status else None,
                 "status_age_s": round(now - st.status_at, 1) if st.status_at is not None else None,
             })
         return out

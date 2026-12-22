@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "report_list.schema.json",
+  "title": "GET /reports response (docs/v2/INTERFACES.md I10, L2 4.6). Cancelled runs are not listed",
+  "type": "object",
+  "required": ["schema_version", "server_time", "reports"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "server_time": {"type": "string", "minLength": 1, "description": "ISO 8601"},
+    "reports": {"type": "array", "items": {"$ref": "#/$defs/report_item", "unevaluatedProperties": false}}
+  },
+  "$defs": {
+    "report_item": {
+      "type": "object",
+      "required": ["run_id", "participant_code", "floor_map_id", "floor_map_version", "scenario_id", "attempt",
+                   "started_at", "ended_at", "outcome", "total_pct", "grades", "staff_input_count",
+                   "server_check_status", "closed_by"],
+      "properties": {
+        "run_id": {"type": "string", "minLength": 1},
+        "participant_code": {"type": "string", "maxLength": 16},
+        "floor_map_id": {"oneOf": [{"type": "string", "pattern": "^fm_"}, {"type": "null"}], "description": "null for a v1 (PC demo) run"},
+        "floor_map_version": {"oneOf": [{"type": "integer", "minimum": 1}, {"type": "null"}]},
+        "scenario_id": {"type": "string"},
+        "attempt": {"type": "integer", "minimum": 1},
+        "started_at": {"type": "string", "minLength": 1},
+        "ended_at": {"type": ["string", "null"]},
+        "outcome": {"oneOf": [{"$ref": "#/$defs/outcome"}, {"type": "null"}], "description": "null without an evaluation"},
+        "total_pct": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 100}, {"type": "null"}]},
+        "grades": {"oneOf": [
+          {"type": "object", "additionalProperties": {"enum": ["good", "normal", "poor", "na"]}},
+          {"type": "null"}]},
+        "staff_input_count": {"type": "integer", "minimum": 0, "description": "manipulation events with data.source == staff"},
+        "server_check_status": {"oneOf": [{"$ref": "#/$defs/server_check_status"}, {"type": "null"}], "description": "null without an evaluation"},
+        "closed_by": {"oneOf": [{"enum": ["stale", "replaced", "staff"]}, {"type": "null"}], "description": "only for runs the server closed"}
+      }
+    },
+    "outcome": {"enum": ["escaped", "rescued", "failed", "timeout", "aborted"]},
+    "server_check_status": {"enum": ["match", "mismatch", "missing_events", "error", "pending"]}
+  }
+}

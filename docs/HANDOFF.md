@@ -1,7 +1,20 @@
-# 인수인계 (2026-11-12)
+# 인수인계
 
 다른 AI(ChatGPT/Codex 등)나 새 팀원이 이 저장소만 보고 이어서 작업할 수 있도록 정리한 문서다.
-지침은 `AGENTS.md`, 명세서는 `docs/SPEC.md`, 계약은 `contracts/README.md`.
+지침은 `AGENTS.md`, v2 명세는 `docs/v2/`(README → INTERFACES → 계층 명세서), 팀 분담은 `docs/v2/TEAM.md`, 계약은 `contracts/README.md`.
+
+## v2 현재 상태 (2026-12-13)
+
+- **기준 브랜치 `v2/main`**: `codex/mobile-foundation`(v2 문서, 폰 코드)에 `main`(PC 데모 #9·#10)을 합쳐 12/13에 만들었다. 모든 v2 작업 브랜치는 여기서 따고 여기로 PR한다. PR #11(`stage8/polish`: Quest 2 OpenXR 설정, PC 손잡이·조준 수정)은 넣지 않았다. Quest 설정이 폰 XR 설정과 섞일 수 있어서 따로 정한다.
+- **v2 명세**: `docs/v2/` 확정안 v1.2(12/17). 팀 승인은 아직이다. 그래도 v2 작업은 `docs/v2/`를 따른다(`AGENTS.md` "단일 기준 (v2)").
+- **0단계(계약 고정, D)**: 아직 `v2/main`에 없다. 들어오기 전에는 경계 코드를 만들지 않는다(`AGENTS.md`).
+- **계층별 진행**:
+  - L4 폰(C): 1단계(12/08 착용 실패 고치기)를 `v2/c-phone`에 끝냈다. 기록(인수인계 항목, `docs/mobile/notes/field-check-v2-stage1.md`)은 `v2/c-phone`에 있고, 그 브랜치가 PR로 들어오면 여기에도 생긴다. 다음은 D와 I14 껍데기 고정 → 앱 셸이다(0단계 뒤).
+  - L2·L3 버튼(A): `stage8/l2-l3-iot-buttons`(PR #12, draft)는 v2 문서 없이 v1 `stage8/polish`에서 만들어져 I5·I6과 경로·칸이 다르다(`/iot/buttons/…`, `boot_id`, `ack_id`, `accepted` bool 등). 합치지 않는다. 0단계 뒤 `v2/main`에서 딴 `v2/a-server`·`v2/a-button`에서 다시 맞춘다.
+  - L1·L6(B), L5(D): 원격에 v2 작업 브랜치가 아직 없다.
+- **PR 규칙**: `.github/pull_request_template.md`, `.github/CODEOWNERS`(경계 파일 리뷰 담당). 강제는 GitHub의 `v2/main` 브랜치 보호에서 켠다.
+
+아래는 v1(PC 데모)과 v2 전환 전 폰 작업의 기록이다.
 
 ## 스마트폰 AR 개발 재개 지점 (2026-11-24)
 

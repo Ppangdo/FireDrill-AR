@@ -14,6 +14,8 @@ namespace FireDrill.Runtime
         public ScenePresentation Presentation { get; set; }
         /// <summary>Participant code used when the phone starts a run without the start screen.</summary>
         public string ParticipantCode { get; set; }
+        /// <summary>v2 (INTERFACES I12, D6): student number range. The server reads the same values from this file.</summary>
+        public ParticipantSettings Participant { get; set; }
         public RigSettings Rig { get; set; }
         public AlignmentSettings Alignment { get; set; }
         public DoorCrossingSettings DoorCrossing { get; set; }
@@ -113,6 +115,13 @@ namespace FireDrill.Runtime
             /// <summary>Phrase replacements [pc, phone] applied to on-screen texts (prompts, objective, subtitles,
             /// dialogue lines, item help) so key hints read as touch hints. Longer phrases first.</summary>
             public System.Collections.Generic.List<System.Collections.Generic.List<string>> TextReplace { get; set; }
+        }
+
+        public sealed class ParticipantSettings
+        {
+            public int MaxGrade { get; set; }
+            public int MaxClass { get; set; }
+            public int MaxNumber { get; set; }
         }
 
         public sealed class RigSettings

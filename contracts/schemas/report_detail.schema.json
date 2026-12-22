@@ -1,0 +1,551 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "report_detail.schema.json",
+  "title": "GET /reports/{run_id} response (docs/v2/INTERFACES.md v1.2 I10). The map is not included; the viewer loads I4 by run.floor_map_id/version",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "server_time",
+    "run",
+    "evaluation",
+    "items_meta",
+    "report_text",
+    "path",
+    "staff_inputs",
+    "button_log",
+    "server_check"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "server_time": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "session_id",
+        "participant_code",
+        "device_id",
+        "floor_map_id",
+        "floor_map_version",
+        "scenario_id",
+        "attempt",
+        "started_at",
+        "ended_at",
+        "state",
+        "outcome",
+        "abort",
+        "closed_by"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "participant_code": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "device_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "floor_map_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^fm_"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "floor_map_version": {
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scenario_id": {
+          "type": "string"
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "started_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "null = still active (I12)"
+        },
+        "state": {
+          "enum": [
+            "active",
+            "finished",
+            "closed"
+          ],
+          "description": "cancelled runs give 404"
+        },
+        "outcome": {
+          "oneOf": [
+            {
+              "$ref": "report_list.schema.json#/$defs/outcome"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "abort": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "by",
+                "reason"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "by": {
+                  "enum": [
+                    "trainee",
+                    "staff",
+                    "system"
+                  ]
+                },
+                "reason": {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "trainee_request",
+                        "staff_request",
+                        "network",
+                        "tracking_lost"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "description": "data of the last ABORT event; reason null for a v1 log"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "closed_by": {
+          "oneOf": [
+            {
+              "enum": [
+                "stale",
+                "replaced",
+                "staff"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "evaluation": {
+      "oneOf": [
+        {
+          "$ref": "evaluation_result.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "items_meta": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/item_meta"
+      }
+    },
+    "report_text": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "summary",
+            "items",
+            "model",
+            "fallback_used"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "summary": {
+              "type": "string"
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "good",
+                  "improve",
+                  "guideline"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "good": {
+                    "type": "string"
+                  },
+                  "improve": {
+                    "type": "string"
+                  },
+                  "guideline": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "model": {
+              "type": "string"
+            },
+            "fallback_used": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "path": {
+      "type": "array",
+      "description": "SAMPLE [t, x, z, zone]",
+      "items": {
+        "type": "array",
+        "prefixItems": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": "number"
+          },
+          {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        ],
+        "minItems": 4,
+        "maxItems": 4
+      }
+    },
+    "staff_inputs": {
+      "type": "array",
+      "description": "manipulation events with data.source == staff; target_id is looked up by press_id in the press log",
+      "items": {
+        "type": "object",
+        "required": [
+          "t",
+          "type",
+          "target_id",
+          "press_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "t": {
+            "type": "number",
+            "minimum": 0
+          },
+          "type": {
+            "type": "string",
+            "description": "event name (I8)"
+          },
+          "target_id": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^(o_|e_)"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "press_id": {
+            "type": "string",
+            "pattern": "^p_"
+          }
+        }
+      }
+    },
+    "button_log": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/press"
+          }
+        ],
+        "required": [
+          "latency_ms"
+        ],
+        "properties": {
+          "latency_ms": {
+            "oneOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "description": "server received the press -> server received the ack"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "unevaluatedProperties": false
+      }
+    },
+    "server_check": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/server_check"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "item_meta": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "weight",
+        "mvp",
+        "rule_ref",
+        "guideline"
+      ],
+      "additionalProperties": false,
+      "description": "from evaluation.json items (guideline = text.guideline)",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "number",
+          "minimum": 0
+        },
+        "mvp": {
+          "type": "boolean"
+        },
+        "rule_ref": {
+          "type": "string"
+        },
+        "guideline": {
+          "type": "string"
+        }
+      }
+    },
+    "press": {
+      "type": "object",
+      "description": "I11 press record: /staff/runs/active presses[], /staff/buttons last_press, I10 button_log",
+      "required": [
+        "press_id",
+        "source",
+        "button_id",
+        "target_id",
+        "received_at",
+        "routed",
+        "reason",
+        "ack",
+        "ack_received_at",
+        "state"
+      ],
+      "properties": {
+        "press_id": {
+          "type": "string",
+          "pattern": "^p_"
+        },
+        "source": {
+          "enum": [
+            "button",
+            "staff"
+          ]
+        },
+        "button_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^btn_[a-z0-9_]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "target_id": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^(o_|e_)",
+              "description": "null for an unpaired button"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "received_at": {
+          "type": "string",
+          "minLength": 1
+        },
+        "routed": {
+          "type": "boolean"
+        },
+        "reason": {
+          "oneOf": [
+            {
+              "enum": [
+                "unpaired",
+                "no_active_run",
+                "debounced",
+                "device_offline",
+                "too_old",
+                "ambiguous"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ack": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "result",
+                "reason",
+                "t"
+              ],
+              "additionalProperties": false,
+              "description": "the I6 ack as received",
+              "properties": {
+                "result": {
+                  "enum": [
+                    "applied",
+                    "ignored",
+                    "rejected"
+                  ]
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "t": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ack_received_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "enum": [
+            "none",
+            "pending",
+            "timeout",
+            "applied",
+            "ignored",
+            "rejected"
+          ],
+          "description": "decided by the server; screens do not recompute it"
+        }
+      }
+    },
+    "server_check": {
+      "type": "object",
+      "required": [
+        "status",
+        "diff"
+      ],
+      "description": "phone result re-checked with ref_eval.py (I9). L2 may add its own detail fields (missing_seq, checked_last_seq, ref_eval, meta_mismatch)",
+      "properties": {
+        "status": {
+          "$ref": "report_list.schema.json#/$defs/server_check_status"
+        },
+        "diff": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "item",
+              "phone",
+              "server"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "item": {
+                "type": "string",
+                "description": "item id, outcome or total_pct"
+              },
+              "phone": {},
+              "server": {}
+            }
+          }
+        }
+      }
+    }
+  }
+}

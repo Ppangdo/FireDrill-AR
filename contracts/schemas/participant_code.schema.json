@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "participant_code.schema.json",
+  "title": "Student number (docs/v2/INTERFACES.md I12, D6). $defs/input is what clients may send; $defs/stored is what the server keeps after removing spaces and leading zeros. The range (participant.max_*) is in mobile_runtime.json",
+  "$ref": "#/$defs/input",
+  "$defs": {
+    "input": {"type": "string", "maxLength": 16, "pattern": "^\\s*\\d{1,2}\\s*-\\s*\\d{1,2}\\s*-\\s*\\d{1,2}\\s*$"},
+    "stored": {"type": "string", "pattern": "^\\d{1,2}-\\d{1,2}-\\d{1,2}$"}
+  }
+}

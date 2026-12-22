@@ -7,6 +7,11 @@
     "standing_average_s": 3.0,
     "default_standing_m": 1.65
   },
+  "participant": {
+    "max_grade": 3,
+    "max_class": 20,
+    "max_number": 60
+  },
   "alignment": {
     "anchor_a": [6, 13],
     "anchor_b": [4, 13],

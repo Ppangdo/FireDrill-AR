@@ -3,8 +3,7 @@ using FireDrill.Core;
 
 namespace FireDrill.Runtime
 {
-    [Flags]
-    public enum PauseReason { None = 0, ServerDisconnected = 1, TrackingLost = 2, Realigning = 4, Instructor = 8 }
+    // PauseReason moved to Runtime/Contracts/PlatformContracts.cs (v2 I14).
 
     /// <summary>Where GameFlow writes the run log. Implemented by RunRecorder.</summary>
     public interface IRunRecorder

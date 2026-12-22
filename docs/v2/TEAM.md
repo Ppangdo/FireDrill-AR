@@ -12,7 +12,7 @@ v2 계층 L1~L6을 팀원에게 나눠 맡길 때 쓰는 문서다. 계층마다
 
 AI에게 맡길 때도 같은 순서로 읽게 한다.
 
-**주의**: 지금 `AGENTS.md`의 "현재 범위"는 아직 PC 데모 기준이다("PC 데모만 만든다"). v2가 승인되면 `AGENTS.md`와 `docs/HANDOFF.md`를 v2 기준으로 고쳐야 한다. 고치기 전에 AI에게 맡기면 AI가 범위 밖이라며 멈출 수 있다.
+**주의**: `v2/main`의 `AGENTS.md`와 `docs/HANDOFF.md`는 12/13에 v2 기준으로 고쳤다. 다른 브랜치(`main`, `stage*`)의 `AGENTS.md`는 아직 PC 데모 기준이라, 그런 브랜치에서 AI에게 v2 일을 맡기면 v2 문서가 없거나 참고용으로만 읽힌다. 반드시 `v2/main`에서 딴 브랜치에서 맡긴다.
 
 ## 2. 계층별 꾸러미
 
@@ -23,7 +23,7 @@ AI에게 맡길 때도 같은 순서로 읽게 한다.
 | L3 IoT 버튼 | [L3](L3_IOT_BUTTON.md) | 버튼 장치와 펌웨어 | 새 펌웨어 폴더 | 부품(XIAO ESP32C3, 60mm 버튼, LiPo), 납땜, arduino-cli | `fake_server.py`, `button_sim.py` (8절) |
 | L4 폰 앱 | [L4](L4_PHONE_APP.md) | 앱 셸, 맵 선택·정렬, 착용, 입력 어댑터, 서버 연결 | `Platform/Mobile/`, `Runtime/Net/` | Unity 6000.6.8f1, Galaxy S26, 머리 케이스 | 엔진 없는 EditMode, 가짜 서버 PlayMode, 기기 실기 (8절) |
 | L5 훈련 핵심 | [L5](L5_TRAINING_CORE.md) | 의도 출처, 문 통과, 중단 이유, 훈련 수명(I14), 평가 변경 | `Core/`, `Runtime/Flow`, `Runtime/Interact`, `ref_eval.py` | Unity, Python | EditMode, ScriptedPlayer, 표준 로그 비교 (8절) |
-| L6 웹 화면 | [L6](L6_WEB_SCREENS.md) | 교관 화면, 레포트 뷰어 | `server/app/static/` | 브라우저, Python(가짜 API) | 가짜 API 서버 장면 10개, `selftest.html` (8절) |
+| L6 웹 화면 | [L6](L6_WEB_SCREENS.md) | 교관 화면, 레포트 뷰어 | `server/app/static/` | 브라우저, Python(가짜 API) | 가짜 API 서버 장면 11개, `selftest.html` (8절) |
 
 **확정한 분배 (4명, 12/12)**: 쓰는 기술끼리 묶었다.
 
@@ -64,7 +64,7 @@ AI에게 맡길 때도 같은 순서로 읽게 한다.
                   └─> L6 웹 화면 ──────────> 통합 4: 교관 화면·레포트 (실제 서버)
 ```
 
-- **0단계 계약 고정**: 한 사람이 INTERFACES v1.1의 형식을 계약 파일로 옮긴다. 스키마, `schemas.py` 모델, `Intent`·`ITrainingLifecycle` 껍데기, 선택 칸이 이 단계에 들어간다. 기능 없이 형식만 옮기고, 기존 시험이 그대로 통과해야 한다. 이게 합쳐져야 나머지가 같은 이름으로 동시에 시작한다.
+- **0단계 계약 고정**: 한 사람이 INTERFACES v1.2의 형식을 계약 파일로 옮긴다. 스키마, `schemas.py` 모델, `Intent`·`ITrainingLifecycle` 껍데기, 선택 칸이 이 단계에 들어간다. 기능 없이 형식만 옮기고, 기존 시험이 그대로 통과해야 한다. 이게 합쳐져야 나머지가 같은 이름으로 동시에 시작한다.
 - 각 계층은 0단계 뒤 자기 브랜치(`v2/l1-map`처럼)에서 일하고, 자기 9절 검수 기준을 채우면 PR을 낸다.
 - **INTERFACES를 바꿔야 하면** 혼자 바꾸지 않는다. 계약 담당에게 요청하고, 영향을 받는 계층이 함께 본 뒤 INTERFACES와 계약 파일을 같은 커밋에서 고친다.
 - **통합은 위 1~4 순서**로 한다. 통합 2가 실제 시연(착용 보행)의 핵심이다.
