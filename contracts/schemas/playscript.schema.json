@@ -26,9 +26,18 @@
     "start": {
       "enum": [
         "tutorial",
-        "prefire"
+        "prefire",
+        "briefing"
       ],
       "description": "prefire = retry-style start with the document already held"
+    },
+    "door_mode": {
+      "enum": ["toggle", "crossing"],
+      "default": "toggle"
+    },
+    "checkable_edges": {
+      "type": "array",
+      "items": {"type": "string", "pattern": "^e_"}
     },
     "steps": {
       "type": "array",
@@ -46,6 +55,8 @@
               "wait",
               "wait_for",
               "crouch",
+              "tracking",
+              "server",
               "intent",
               "choose"
             ]
@@ -87,6 +98,13 @@
           "target": {
             "type": "string"
           },
+          "source": {
+            "enum": ["local", "button", "staff"]
+          },
+          "press_id": {
+            "type": "string",
+            "pattern": "^p_"
+          },
           "hold_s": {
             "type": "number",
             "minimum": 0
@@ -101,6 +119,16 @@
           }
         },
         "allOf": [
+          {
+            "if": {
+              "required": ["source"],
+              "properties": {
+                "do": {"const": "intent"},
+                "source": {"enum": ["button", "staff"]}
+              }
+            },
+            "then": {"required": ["press_id"]}
+          },
           {
             "if": {
               "properties": {
@@ -161,7 +189,7 @@
             "if": {
               "properties": {
                 "do": {
-                  "const": "crouch"
+                  "enum": ["crouch", "tracking", "server"]
                 }
               }
             },

@@ -271,7 +271,7 @@ FED \mathrel{+}= \frac{c \cdot m_{towel}}{60}\,\Delta t, \qquad m_{towel} = \beg
 | `POSTURE` | head\_ratio가 0.7 기준선을 넘나들 때 | `low`: bool |
 | `SAMPLE` | 1초마다 (평가·타임라인용) | 없음 (공통 필드만) |
 | `HANDLE_CHECK` | 손등으로 문 손잡이 확인 | `edge`, `hot`: bool |
-| `DOOR_OPEN` / `DOOR_CLOSE` | 문 열기·닫기 | `edge`, `hot`: bool, `checked_before`: bool |
+| `DOOR_OPEN` / `DOOR_CLOSE` | 문 열기·닫기(폰은 닫힌 문틀 통과 시 열기 기록) | `edge`, `hot`: bool, `checked_before`: bool. `DOOR_OPEN`은 선택 칸 `checkable`(기본 true), `source`(local) |
 | `ALARM_PRESSED` | 가상 경보 발신기 누름 |  |
 | `SHOUT` | "불이야" 선택지(확장: 음성) | `method`: choice·voice |
 | `PICKUP` / `USE` | 사물 줍기·사용 | `item`: extinguisher·towel·bag·phone…, `essential`: bool |
@@ -295,7 +295,7 @@ FED \mathrel{+}= \frac{c \cdot m_{towel}}{60}\,\Delta t, \qquad m_{towel} = \beg
 | 1 | 화재 알리기 (`alert`) | O | t0부터 첫 `ALARM_PRESSED` 또는 `SHOUT`까지 시간 | ≤30초 | ≤60초 | 없음·초과 | 10 |
 | 2 | 대피 개시 지연 (`evac_delay`) | O | t0부터 `exit_dist`가 5초 연속 줄어들기 시작한 시각까지 | ≤30초 | ≤60초 | >60초 | 15 |
 | 3 | 엘리베이터 미사용 (`no_elevator`) | O | `ELEVATOR_CALL` 횟수 | 0회 | — | 1회 이상 | 10 |
-| 4 | 문 손잡이 확인 (`door_check`) | O | t0 이후 `DOOR_OPEN` 중 `checked_before`인 비율. 뜨거운 문을 열면 즉시 미흡 | 100% | ≥50% | <50% 또는 뜨거운 문 개방 | 10 |
+| 4 | 문 손잡이 확인 (`door_check`) | O | t0 이후 `checkable: false`를 제외한 `DOOR_OPEN` 중 `checked_before`인 비율. 셀 문이 없으면 해당 없음 | 100% | ≥50% | <50% 또는 평가 대상인 뜨거운 문 개방 | 10 |
 | 5 | 코·입 보호 (`nose_mouth`) | O | c\_head ≥ 0.3 구역에 처음 들어갈 때 수건 상태 | 젖은 수건 | 마른 수건 | 없음 | 10 |
 | 6 | 연기 속 자세 (`low_posture`) | O | h\_s < 선 머리 높이인 `SAMPLE` 중 head\_ratio ≤ 0.7인 비율 | ≥80% | ≥50% | <50% | 15 |
 | 7 | 초기 소화 판단 (`extinguish`) | — | 초기 단계 사용 / 성장 이후 시도 시간 | 초기에 사용 | 미사용 | 성장 이후 10초 이상 시도 | 10 |
@@ -467,7 +467,7 @@ LLM은 두 곳에만 쓴다: NPC의 다음 행동·대사 정하기, 평가 결�
 | 구역 그래프 | 예시 JSON 로드, 면적·출구 거리 계산, 차단 간선 제외 경로가 맞음. 잘못된 JSON은 어떤 필드가 틀렸는지 오류로 알려줌 |
 | 화재 엔진 | 참조 모델(ref\_fire.py)과 구역별 D 0.01 이내, 4장 튜닝 목표(tuning\_targets) 충족. 닫힌 문 뒤 구역은 150초에 0.2 미만. 같은 입력이면 같은 결과 |
 | FED·신체 단계 | c=1에서 60초에 실패, 젖은 수건이면 100초. 단계 이벤트가 정확한 임계값에서 한 번씩 발생 |
-| 평가 엔진 | 모범 로그·실패 로그·해당 없음 로그 3종에서 항목별 등급이 기대값과 일치 |
+| 평가 엔진 | 표준 로그 6종에서 항목별 등급이 기대값과 일치 |
 | GameFlow | 모든 상태에서 비상 중단 시 1초 안에 `Aborted`. 재시도는 새 run\_id |
 | 서버 | pytest로 전 엔드포인트 통과. LLM을 끄면 모든 호출이 대체 경로로 응답 |
 | NPC | 캐시 적중 시 0.5초, 런타임 3초 초과 시 예비 대사. 출력이 행동 집합 밖이면 거부 |
@@ -809,8 +809,8 @@ PC 데모에서 서버 없이 실행하면(`offline: true`) WebSocket 일시정�
 
 | 단계 | 만드는 것 | 가짜 구현으로 대신하는 것 | 통과 조건 (자동) |
 | --- | --- | --- | --- |
-| 0. 계약 | 14장 인터페이스·DTO, JSON Schema, Pydantic 모델, 데모 설정 파일 7종, 표준 로그 3종 | 인터페이스 구현 전부 (`NotImplementedException`) | 컴파일 성공, 설정 파일 7종과 표준 로그가 스키마 검증 통과 (C#·Python 양쪽) |
-| 1. Core | ZoneGraph → FireEngine → Exposure → EventLog → Evaluator | 없음 | EditMode 테스트: 11장 완료 기준 + 표준 로그 3종의 평가 결과가 기대값과 일치 |
+| 0. 계약 | 14장 인터페이스·DTO, JSON Schema, Pydantic 모델, 데모 설정 파일 7종, 표준 로그 6종 | 인터페이스 구현 전부 (`NotImplementedException`) | 컴파일 성공, 설정 파일 7종과 표준 로그가 스키마 검증 통과 (C#·Python 양쪽) |
+| 1. Core | ZoneGraph → FireEngine → Exposure → EventLog → Evaluator | 없음 | EditMode 테스트: 11장 완료 기준 + 표준 로그 6종의 평가 결과가 기대값과 일치 |
 | 2. 서버 | 14.6 전체, `LLM_MODE=fake` | Claude 호출 (fake) | pytest: 모든 엔드포인트, 중복 seq 무시, 타임아웃 시 대체 응답 |
 | 3. 걸을 수 있는 데모 | Bootstrap, SceneBuilder, PC 리그·입력, GameFlow, RunRecorder, ServerClient | 화재(농도 0 고정 엔진), UI(디버그 텍스트), NPC 없음 | PlayMode 테스트: 씬 생성 후 모든 구역에 바닥·벽 있음, 자동 플레이가 출구에 도착, 로그 파일과 서버 DB에 같은 이벤트 수 |
 | 4. 화재 데모 | FireDirector, SmokeRenderer, FireVfx, PlayerExposure, BodyEffects, Interactables, Inventory | NPC 없음, 리포트는 문장 틀만 | 자동 플레이 2종(모범·실패)의 결말과 항목별 등급이 16.13 기대값과 일치 |
@@ -830,6 +830,9 @@ PC 데모에서 서버 없이 실행하면(`offline: true`) WebSocket 일시정�
 | `model_run.jsonl` | 수건을 적셔 착용, 민지 동행, 준호에게 경고, 경보, 낮은 자세로 남쪽 계단 탈출 | escaped, MVP 8항목 모두 좋음, 100% |
 | `fail_run.jsonl` | 가방 챙기기, 확인 없이 문 열기, NPC 무시, 엘리베이터 앞에서 기다리다 쓰러짐 | failed, 소지품만 보통·나머지 미흡, 6% |
 | `na_run.jsonl` | 남쪽 복도에서 단서 직후 계단 문을 확인하고 바로 탈출 | escaped, 코·입 보호·자세는 해당 없음, 알리기·타인 돕기는 미흡, 69% |
+| `button_run.jsonl` | 버튼으로 수건 착용 후 적시기, 교관 경보, 302호 문 제외·남쪽 계단 문 확인 | escaped, MVP 8항목 모두 좋음, 100% (승인 대기) |
+| `nocheck_run.jsonl` | 손잡이 버튼 없는 남쪽 계단 문만 통과 | escaped, 문 확인 해당 없음, 64% (승인 대기) |
+| `tracking_lost_run.jsonl` | 남쪽 복도에서 발화 후 t=22에 추적 상실, 유예 시간 초과로 시스템 중단 | aborted, 36% (승인 대기) |
 
 표준 로그의 연기 값은 화재 엔진이 아니라 생성기(`gen_golden.py`)의 고정 공식이다. 표준 로그는 평가기만 시험하므로 화재 수치를 바꿔도 다시 만들 필요가 없다.
 

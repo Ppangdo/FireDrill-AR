@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "log": "nocheck_run.jsonl",
+  "description": "손잡이 버튼이 없는 남쪽 계단 문을 통과해 탈출",
+  "outcome": "escaped",
+  "total_pct": 64,
+  "grades": {
+    "alert": "poor",
+    "evac_delay": "good",
+    "no_elevator": "good",
+    "door_check": "na",
+    "nose_mouth": "na",
+    "low_posture": "na",
+    "extinguish": "na",
+    "blocked_response": "na",
+    "belongings": "good",
+    "warn_others": "poor"
+  }
+}

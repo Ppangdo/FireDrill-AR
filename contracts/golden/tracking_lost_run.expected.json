@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "log": "tracking_lost_run.jsonl",
+  "description": "남쪽 복도에서 발화 후 추적 상실로 시스템 중단",
+  "outcome": "aborted",
+  "total_pct": 36,
+  "grades": {
+    "alert": "poor",
+    "evac_delay": "poor",
+    "no_elevator": "good",
+    "door_check": "na",
+    "nose_mouth": "na",
+    "low_posture": "na",
+    "extinguish": "na",
+    "blocked_response": "na",
+    "belongings": "good",
+    "warn_others": "poor"
+  }
+}
