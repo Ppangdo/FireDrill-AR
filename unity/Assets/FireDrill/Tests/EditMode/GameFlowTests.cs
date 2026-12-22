@@ -8,7 +8,7 @@ using NUnit.Framework;
 
 namespace FireDrill.Tests
 {
-    /// <summary>11장 완료 기준 — GameFlow: emergency stop from every state goes to Aborted at once; a retry is a new run_id.</summary>
+    /// <summary>11장 완료 기준 — GameFlow: an abort ends a run at once from every state of it and logs who and why; a retry is a new run_id; tracking and server losses (v2 L5 4.6, 4.7).</summary>
     public class GameFlowTests
     {
         private sealed class FakeRecorder : IRunRecorder
@@ -107,36 +107,41 @@ namespace FireDrill.Tests
             Assert.AreEqual(FlowState.Fire, f.State);
         }
 
-        [TestCase(FlowState.Boot)]
-        [TestCase(FlowState.Calibration)]
         [TestCase(FlowState.Tutorial)]
         [TestCase(FlowState.PreFire)]
         [TestCase(FlowState.Fire)]
-        [TestCase(FlowState.Ending)]
-        [TestCase(FlowState.Report)]
-        public void Abort_FromEveryState_IsImmediate(FlowState state)
+        public void Abort_DuringARun_IsImmediate(FlowState state)
         {
             var f = ToState(state);
             Assert.AreEqual(state, f.State);
-            bool inRun = f.RunActive;
             int before = _rec.Events.Count;
-            f.Abort("staff");
+            Assert.IsTrue(f.Abort(AbortBy.Trainee, AbortReason.TraineeRequest));
             Assert.AreEqual(FlowState.Aborted, f.State, "no tick needed");
             Assert.IsFalse(f.RunActive);
             var added = _rec.Events.Skip(before).ToList();
-            if (inRun)
-            {
-                CollectionAssert.AreEqual(new[] { "ABORT", "STATE_CHANGE", "RUN_END" }, added.Select(e => e.type).ToArray());
-                Assert.AreEqual("staff", (string)added[0].data["by"]);
-                Assert.AreEqual("Aborted", (string)added[1].data["to"]);
-                Assert.AreEqual("aborted", (string)added[2].data["outcome"]);
-                Assert.AreEqual(Outcome.Aborted, f.LastOutcome);
-            }
-            else Assert.IsEmpty(added);
-            f.Abort("staff"); // idempotent
-            Assert.AreEqual(before + (inRun ? 3 : 0), _rec.Events.Count);
+            CollectionAssert.AreEqual(new[] { "ABORT", "STATE_CHANGE", "RUN_END" }, added.Select(e => e.type).ToArray());
+            Assert.AreEqual("trainee", (string)added[0].data["by"]);
+            Assert.AreEqual("trainee_request", (string)added[0].data["reason"]);
+            Assert.AreEqual("Aborted", (string)added[1].data["to"]);
+            Assert.AreEqual("aborted", (string)added[2].data["outcome"]);
+            Assert.AreEqual(Outcome.Aborted, f.LastOutcome);
+            Assert.IsFalse(f.Abort(AbortBy.Staff, AbortReason.StaffRequest), "idempotent");
+            Assert.AreEqual(before + 3, _rec.Events.Count);
             Run(f, 300f, 1f);
             Assert.AreEqual(FlowState.Aborted, f.State);
+        }
+
+        [TestCase(FlowState.Boot)]
+        [TestCase(FlowState.Calibration)]
+        [TestCase(FlowState.Ending)]
+        [TestCase(FlowState.Report)]
+        public void Abort_OutsideARun_LogsNothingAndStays(FlowState state)
+        {
+            var f = ToState(state);
+            int before = _rec.Events.Count;
+            Assert.IsFalse(f.Abort(AbortBy.Staff, AbortReason.StaffRequest));
+            Assert.AreEqual(state, f.State);
+            Assert.AreEqual(before, _rec.Events.Count);
         }
 
         [Test]
@@ -162,8 +167,8 @@ namespace FireDrill.Tests
             Assert.AreEqual(Outcome.Failed, f.LastOutcome);
         }
 
-        [TestCase(PauseReason.TrackingLost, PauseReason.ServerDisconnected)]
-        [TestCase(PauseReason.ServerDisconnected, PauseReason.TrackingLost)]
+        [TestCase(PauseReason.TrackingHold, PauseReason.AbortConfirm)]
+        [TestCase(PauseReason.AbortConfirm, PauseReason.TrackingHold)]
         public void Pause_OnlyLastReleaseResumes(PauseReason first, PauseReason second)
         {
             var flow = ToState(FlowState.PreFire);
@@ -187,23 +192,24 @@ namespace FireDrill.Tests
         public void Abort_ClearsAllPauseReasonsAndIgnoresLateWatchdog()
         {
             var flow = ToState(FlowState.PreFire);
-            flow.SetPaused(PauseReason.Instructor, true);
-            flow.SetPaused(PauseReason.Realigning, true);
-            flow.Abort("staff");
-            flow.SetPaused(true);
+            flow.SetPaused(PauseReason.AbortConfirm, true);
+            flow.SetPaused(PauseReason.TrackingHold, true);
+            flow.Abort(AbortBy.Staff, AbortReason.StaffRequest);
+            flow.SetPaused(PauseReason.ServerDisconnected, true);
             Assert.AreEqual(FlowState.Aborted, flow.State);
             Assert.AreEqual(PauseReason.None, flow.PauseReasons);
         }
+
         [Test]
         public void Pause_FreezesRunClock()
         {
             var f = ToState(FlowState.PreFire);
             float t = f.T;
-            f.SetPaused(true);
+            f.SetPaused(PauseReason.AbortConfirm, true);
             Run(f, 100f, 1f);
             Assert.AreEqual(t, f.T);
             Assert.AreEqual(FlowState.PreFire, f.State);
-            f.SetPaused(false);
+            f.SetPaused(PauseReason.AbortConfirm, false);
             Run(f, 1f);
             Assert.Greater(f.T, t);
         }
@@ -224,9 +230,10 @@ namespace FireDrill.Tests
             var g = Flow(ids);
             g.BootDone();
             g.CalibrationDone();
-            g.Abort("staff");
+            g.Abort(AbortBy.Staff, AbortReason.StaffRequest);
             ids.Answer("late");
-            Assert.AreEqual(FlowState.Aborted, g.State);
+            Assert.AreEqual(FlowState.Calibration, g.State, "outside a run: nothing to abort, the start is cancelled");
+            Assert.IsFalse(g.StartingRun);
             Assert.IsNull(g.RunId);
         }
 
@@ -241,6 +248,159 @@ namespace FireDrill.Tests
             f.StartAtPreFire();
             CollectionAssert.AreEqual(new[] { "starting 1 0", "started 1" }, order);
             Assert.AreEqual(FlowState.PreFire, f.State);
+        }
+
+        // ---- v2: a run from L4 (I14), reset, tracking and server losses (L5 4.5–4.7) ---------------------------
+
+        private sealed class FakeSpace : ISpaceProvider
+        {
+            public bool Ready { get; set; } = true;
+            public UnityEngine.Matrix4x4 BuildingToWorld => UnityEngine.Matrix4x4.identity;
+        }
+
+        private static RunContext Context(string runId = "run-1", int attempt = 1) =>
+            new RunContext(runId, attempt, "fm_demo_3f", 2, "s_demo_fire", new[] { "e_stair_b" });
+
+        private GameFlow Begun(RunContext ctx = null)
+        {
+            var f = Flow();
+            f.BootDone();
+            f.Begin(ctx ?? Context());
+            return f;
+        }
+
+        [Test]
+        public void Begin_GoesStraightToPreFire_AndLogsTheMap()
+        {
+            var f = Begun(Context("run-7", 2));
+            Assert.AreEqual(FlowState.PreFire, f.State);
+            Assert.AreEqual("run-7", f.RunId);
+            Assert.AreEqual("run-7", _rec.RunId);
+            var data = _rec.Events[0].data;
+            Assert.AreEqual("RUN_START", _rec.Events[0].type);
+            CollectionAssert.AreEquivalent(new[] { "scenario_id", "attempt", "floor_map_id", "floor_map_version", "checkable_edges" },
+                                           data.Properties().Select(p => p.Name).ToArray(), "no participant code");
+            Assert.AreEqual(2, (int)data["attempt"]);
+            Assert.AreEqual("fm_demo_3f", (string)data["floor_map_id"]);
+            Assert.AreEqual(2, (int)data["floor_map_version"]);
+            CollectionAssert.AreEqual(new[] { "e_stair_b" }, data["checkable_edges"].Select(x => (string)x).ToArray());
+            Assert.AreEqual("Calibration>PreFire", (string)_rec.Events[1].data["from"] + ">" + (string)_rec.Events[1].data["to"]);
+            // A second attempt burns at fire_at_s like the first: retry_fire_at_s is the PC's.
+            Run(f, _scenario.Fire.FireAtS - 0.5f);
+            Assert.AreEqual(FlowState.PreFire, f.State);
+            Run(f, 0.6f);
+            Assert.AreEqual(FlowState.Fire, f.State);
+        }
+
+        [Test]
+        public void Reset_EndsARunningRunAsStaff_ThenANewRunStarts()
+        {
+            var f = Begun();
+            int resets = 0;
+            f.Resetting += () => resets++;
+            f.Reset();
+            Assert.AreEqual(FlowState.Calibration, f.State);
+            Assert.AreEqual(1, resets);
+            var abort = _rec.Events.Single(e => e.type == "ABORT").data;
+            Assert.AreEqual("staff", (string)abort["by"]);
+            Assert.AreEqual("staff_request", (string)abort["reason"]);
+            Assert.AreEqual(0f, f.T);
+            Assert.IsNull(f.FireT);
+            f.Begin(Context("run-2"));
+            Assert.AreEqual("run-2", f.RunId);
+            Assert.AreEqual(FlowState.PreFire, f.State);
+        }
+
+        [Test]
+        public void Reset_InsideRunEnded_IsNotOverwrittenByAborted()
+        {
+            var f = Begun();
+            var last = FlowState.Boot;
+            f.StateChanged += (from, to) => last = to;
+            f.RunEnded += _ => f.Reset();
+            f.Abort(AbortBy.Staff, AbortReason.StaffRequest);
+            Assert.AreEqual(FlowState.Calibration, f.State);
+            Assert.AreEqual(FlowState.Calibration, last);
+        }
+
+        private void Watch(GameFlow f, RunWatchdogs w, float seconds, float dt = 0.1f)
+        {
+            for (float t = 0; t < seconds - 1e-4f; t += dt) { f.Tick(dt); w.Tick(dt); }
+        }
+
+        [Test]
+        public void TrackingLoss_WithinGrace_HoldsAndGoesOn()
+        {
+            var f = Begun();
+            var space = new FakeSpace();
+            var w = new RunWatchdogs(f, space, _rt, true);
+            Watch(f, w, 1f);
+            space.Ready = false;
+            Watch(f, w, 0.1f);
+            Assert.AreEqual(PauseReason.TrackingHold, f.PauseReasons);
+            float t = f.T;
+            Watch(f, w, _rt.Tracking.LostGraceS - 0.3f);
+            Assert.AreEqual(t, f.T, "the run clock stands still");
+            Assert.AreEqual(FlowState.PreFire, f.State);
+            space.Ready = true;
+            Watch(f, w, 1f);
+            Assert.AreEqual(PauseReason.None, f.PauseReasons);
+            Assert.Greater(f.T, t);
+            Assert.AreEqual(0f, w.TrackingLostS, "the next loss gets the whole grace again");
+        }
+
+        [Test]
+        public void TrackingLoss_OverGrace_AbortsAsSystem()
+        {
+            var f = Begun();
+            var space = new FakeSpace { Ready = false };
+            var w = new RunWatchdogs(f, space, _rt, true);
+            Watch(f, w, _rt.Tracking.LostGraceS + 0.3f);
+            Assert.AreEqual(FlowState.Aborted, f.State);
+            var abort = _rec.Events.Single(e => e.type == "ABORT").data;
+            Assert.AreEqual("system", (string)abort["by"]);
+            Assert.AreEqual("tracking_lost", (string)abort["reason"]);
+        }
+
+        [Test]
+        public void TrackingLoss_OutsideARun_IsNotWatched()
+        {
+            var f = Flow();
+            f.BootDone();
+            var w = new RunWatchdogs(f, new FakeSpace { Ready = false }, _rt, true);
+            Watch(f, w, _rt.Tracking.LostGraceS * 3f);
+            Assert.AreEqual(FlowState.Calibration, f.State);
+            Assert.IsFalse(f.Paused);
+        }
+
+        [Test]
+        public void ServerLoss_DoesNotPause_AndAbortsOnlyAfterTheLimit()
+        {
+            var f = Begun();
+            var w = new RunWatchdogs(f, new FakeSpace(), _rt, true) { NetworkConnected = false };
+            float limit = _rt.Network.LostAbortS;
+            Watch(f, w, limit - 1f);
+            Assert.IsFalse(f.Paused);
+            Assert.AreEqual(limit - 1f, f.T, 0.15f, "the run goes on without the server");
+            w.NetworkConnected = true;
+            Watch(f, w, 0.1f);
+            w.NetworkConnected = false;
+            Watch(f, w, limit - 1f);
+            Assert.IsTrue(f.RunActive, "counted from the latest loss");
+            Watch(f, w, 1.5f);
+            Assert.AreEqual(FlowState.Aborted, f.State);
+            var abort = _rec.Events.Single(e => e.type == "ABORT").data;
+            Assert.AreEqual("system", (string)abort["by"]);
+            Assert.AreEqual("network", (string)abort["reason"]);
+        }
+
+        [Test]
+        public void ServerLoss_Offline_IsNotWatched()
+        {
+            var f = Begun();
+            var w = new RunWatchdogs(f, new FakeSpace(), _rt, false) { NetworkConnected = false };
+            Watch(f, w, _rt.Network.LostAbortS * 2f, 0.5f);
+            Assert.IsTrue(f.RunActive);
         }
     }
 }

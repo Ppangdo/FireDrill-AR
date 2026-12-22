@@ -50,7 +50,6 @@ namespace FireDrill.Core
         public int SchemaVersion { get; set; }
         public float GazeDwellS { get; set; }
         public float AbortHoldS { get; set; }
-        public string AbortBy { get; set; }
         public bool CaptureVolumeKeys { get; set; }
         public float ObservationMaxGapS { get; set; }
         public ChoiceUi ChoiceUi { get; set; }

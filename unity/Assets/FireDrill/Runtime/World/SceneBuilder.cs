@@ -23,6 +23,34 @@ namespace FireDrill.Runtime
             var root = new GameObject("Building_" + graph.Data.BuildingId);
             if (parent != null) root.transform.SetParent(parent, false);
             var view = root.AddComponent<BuildingView>();
+            Fill(view, graph, cfg, signFont, presentation, doorGapSnapM);
+            return view;
+        }
+
+        /// <summary>Another map on the same root (v2 I14 Prepare): the old building goes, the root's pose and what other
+        /// modules put under it stay.</summary>
+        public static void Rebuild(BuildingView view, ZoneGraph graph, RuntimeConfig.SceneSettings cfg, Font signFont,
+                                   ScenePresentation presentation, float doorGapSnapM)
+        {
+            foreach (var go in view.Built)
+            {
+                go.SetActive(false); // Destroy waits for the end of the frame
+                UnityEngine.Object.Destroy(go);
+            }
+            view.Built.Clear();
+            view.Zones.Clear();
+            view.Doors.Clear();
+            view.Objects.Clear();
+            view.Walls.Clear();
+            view.ExitSigns.Clear();
+            view.name = "Building_" + graph.Data.BuildingId;
+            Fill(view, graph, cfg, signFont, presentation, doorGapSnapM);
+        }
+
+        private static void Fill(BuildingView view, ZoneGraph graph, RuntimeConfig.SceneSettings cfg, Font signFont,
+                                 ScenePresentation presentation, float doorGapSnapM)
+        {
+            var others = new HashSet<Transform>(view.transform.Cast<Transform>());
             view.Presentation = presentation;
             var mats = new MaterialCache(cfg, presentation);
 
@@ -34,7 +62,8 @@ namespace FireDrill.Runtime
                 BuildExitSign(view, graph, edge, cfg, mats);
                 if (edge.Type == EdgeType.Door) BuildRoomSign(view, graph, edge, cfg, mats, signFont);
             }
-            return view;
+            foreach (Transform child in view.transform)
+                if (!others.Contains(child)) view.Built.Add(child.gameObject);
         }
 
         // ---- floors, ceilings, lights, objects -------------------------------

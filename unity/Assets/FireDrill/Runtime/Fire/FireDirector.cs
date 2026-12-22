@@ -41,7 +41,7 @@ namespace FireDrill.Runtime
             _recorder = recorder;
             _tick = tickS;
             _engine.Reset(graph, cfg, scenario);
-            flow.RunStarted += _ => ResetForRun();
+            flow.Resetting += ResetForRun;
             flow.StateChanged += (from, to) =>
             {
                 if (to == FlowState.Fire) _engine.Ignite(_flow.FireT ?? _flow.T);

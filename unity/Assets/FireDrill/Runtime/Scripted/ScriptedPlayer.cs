@@ -53,7 +53,17 @@ namespace FireDrill.Runtime
 
         public IPlayerRig Rig => this;
         public IInteractionSource Input => this;
-        public ISpaceProvider Space { get; } = new PlatformRegistry.IdentitySpace();
+        public ISpaceProvider Space => _space;
+        private readonly ScriptedSpace _space = new ScriptedSpace();
+        /// <summary>Tests: false = the space is lost (I13 Ready), as when the phone loses tracking.</summary>
+        public bool Tracking { get => _space.Ready; set => _space.Ready = value; }
+
+        private sealed class ScriptedSpace : ISpaceProvider
+        {
+            public bool Ready { get; set; } = true;
+            public Matrix4x4 BuildingToWorld => Matrix4x4.identity;
+        }
+
         public bool InputEnabled { get; set; }
         public Camera Camera => null;
         public void SetShake(float amplitudeDeg, float hz) { }

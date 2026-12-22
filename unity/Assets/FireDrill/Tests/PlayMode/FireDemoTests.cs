@@ -58,29 +58,15 @@ namespace FireDrill.Tests.PlayMode
             Assert.AreEqual(boot.Recorder.Events.Count, Harness.FileLines(boot.LastRunFile).Length);
         }
 
-        private sealed class TestHand : IAimSource
-        {
-            public bool Tracked;
-            public bool TryGetAimRay(out Ray ray)
-            {
-                ray = new Ray(Vector3.right, Vector3.up);
-                return Tracked;
-            }
-        }
-
         [Test]
-        public void LostHand_DoesNotSwitchToCameraAim()
+        public void SprayAimsAtTheScreenCentre()
         {
             var go = new GameObject("AimCamera");
             try
             {
                 var camera = go.AddComponent<Camera>();
-                var hand = new TestHand { Tracked = true };
-                Assert.IsTrue(SprayAim.TryResolve(hand, camera, out var ray));
-                Assert.AreEqual(Vector3.right, ray.origin);
-                hand.Tracked = false;
-                Assert.IsFalse(SprayAim.TryResolve(hand, camera, out _));
-                Assert.IsTrue(SprayAim.TryResolve(null, camera, out ray));
+                Assert.IsTrue(SprayAim.TryResolve(camera, out var ray));
+                Assert.IsFalse(SprayAim.TryResolve(null, out _));
                 Assert.Less(Vector3.Angle(camera.transform.forward, ray.direction), 0.01f);
             }
             finally { Object.DestroyImmediate(go); }
@@ -175,7 +161,7 @@ namespace FireDrill.Tests.PlayMode
             yield return Harness.WaitFor(() => boot.Flow.State == FlowState.Fire && boot.Flow.T - boot.Flow.FireT > 50f, 120f,
                 () => $"state {boot.Flow.State} t {boot.Flow.T:0.0}");
             Assert.IsTrue(boot.Smoke.SmokeMaterials.Any(), "smoke built");
-            boot.Flow.Abort("staff");
+            boot.Flow.Abort(AbortBy.Staff, AbortReason.StaffRequest);
             yield return null;
             Assert.AreEqual(FlowState.Aborted, boot.Flow.State);
             Assert.IsFalse(RenderSettings.fog);

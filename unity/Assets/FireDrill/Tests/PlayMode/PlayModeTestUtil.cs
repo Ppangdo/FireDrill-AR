@@ -135,6 +135,11 @@ namespace FireDrill.Tests.PlayMode
             BootstrapOptions.Reset();
         }
 
-        public static string[] FileLines(string path) => File.ReadAllLines(path).Where(l => l.Trim().Length > 0).ToArray();
+        /// <summary>Also while the recorder still has the file open.</summary>
+        public static string[] FileLines(string path)
+        {
+            using (var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)))
+                return reader.ReadToEnd().Split('\n').Where(l => l.Trim().Length > 0).ToArray();
+        }
     }
 }

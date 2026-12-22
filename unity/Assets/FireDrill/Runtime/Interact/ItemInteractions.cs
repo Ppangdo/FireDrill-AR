@@ -63,12 +63,12 @@ namespace FireDrill.Runtime
                 }
             Inventory = new Inventory(rt.Items.BagSlots, id => _kinds.TryGetValue(id, out var k) ? k : null);
             input.IntentRaised += Handle;
-            flow.RunStarted += _ => ResetItems();
+            flow.Resetting += ResetItems;
             flow.RunFinishing += () => FinishBurst(false);
             flow.StateChanged += (from, to) =>
             {
-                // Retry-style start (명세서 16.12): the errand document is already in hand.
-                if (to == FlowState.PreFire && from != FlowState.Tutorial) GiveErrandObject();
+                // Retry-style start on the PC (명세서 16.12): the errand document is already in hand. Never in a v2 run.
+                if (to == FlowState.PreFire && from != FlowState.Tutorial && flow.Context == null) GiveErrandObject();
             };
         }
 
@@ -80,6 +80,7 @@ namespace FireDrill.Runtime
         private void ResetItems()
         {
             Inventory.Reset();
+            _busyUntil = 0f;
             _sprayed = _extinguisherUsed = _burstDuration = 0;
             IsSpraying = SprayHitsFire = false;
             foreach (var o in _objects.Values)

@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace FireDrill.Runtime
 {
-    /// <summary>Interactables for doors (명세서 14.4): open/close (F), handle check (H), emergency stop (Esc).
+    /// <summary>Interactables for doors (명세서 14.4): open/close (F), handle check (H).
     /// Owns door state; relays it to the fire engine and logs DOOR_OPEN / DOOR_CLOSE / HANDLE_CHECK.
     /// checked_before = a HANDLE_CHECK of the same door within evaluation door_check.check_window_s.</summary>
     public sealed class DoorInteractions
@@ -44,7 +44,7 @@ namespace FireDrill.Runtime
             foreach (var e in graph.Edges)
                 if (e.Type == EdgeType.Door) _doors[e.Id] = e;
             input.IntentRaised += Handle;
-            flow.RunStarted += _ => ResetDoors();
+            flow.Resetting += ResetDoors;
             ResetDoors();
         }
 
@@ -75,9 +75,6 @@ namespace FireDrill.Runtime
         {
             switch (intent.Kind)
             {
-                case IntentKind.Abort:
-                    _flow.Abort("staff");
-                    break;
                 case IntentKind.ToggleDoor:
                     if (Door(intent.TargetId, out var e) && InRange(new Vec3(e.Center.X, 0, e.Center.Z), _pc.InteractRangeM, "door"))
                         Toggle(e);

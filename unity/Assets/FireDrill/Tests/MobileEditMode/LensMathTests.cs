@@ -23,7 +23,6 @@ namespace FireDrill.Tests.Mobile
             Assert.Greater(lens.Scale, 0f);
             var input = MobileConfigFiles.LoadInput(ConfigDir);
             Assert.AreEqual(1.5f, input.GazeDwellS, 1e-6);
-            Assert.AreEqual("trainee", input.AbortBy);
         }
 
         [Test]

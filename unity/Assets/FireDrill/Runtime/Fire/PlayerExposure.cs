@@ -32,6 +32,7 @@ namespace FireDrill.Runtime
             _flow = flow;
             Reset();
             flow.RunStarting += _ => Reset();
+            flow.Resetting += Reset;
             fire.Ticked += OnTick;
         }
 

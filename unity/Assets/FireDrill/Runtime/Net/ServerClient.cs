@@ -68,7 +68,7 @@ namespace FireDrill.Runtime
         public bool Idle => _queue.Count == 0 && _finishes.Count == 0 && !_inFlight;
 
         /// <summary>Main thread: staff pressed abort (by = "staff" | "system").</summary>
-        public event Action<string> AbortReceived;
+        public event Action<AbortBy, AbortReason> AbortReceived;
         /// <summary>Main thread: true when the ping watchdog pauses the run, false when messages are back.</summary>
         public event Action<bool> WatchdogChanged;
         public Func<DeviceStatus?> StatusProvider;
@@ -85,6 +85,8 @@ namespace FireDrill.Runtime
         }
 
         public bool Online => Mode == ServerMode.Online;
+        /// <summary>Online and not silent on the WebSocket (network.ws_ping_timeout_s) during the run.</summary>
+        public bool LinkAlive => Online && !_watchdogPaused;
 
         // ---- boot / session / run ------------------------------------------
 
@@ -368,7 +370,10 @@ namespace FireDrill.Runtime
             JObject msg;
             try { msg = JObject.Parse(text); }
             catch { return; }
-            if ((string)msg["type"] == "abort") AbortReceived?.Invoke((string)msg["by"] ?? "staff");
+            if ((string)msg["type"] != "abort") return;
+            var by = (string)msg["by"] == "system" ? AbortBy.System : AbortBy.Staff;
+            var reason = (string)msg["reason"] == "network" ? AbortReason.Network : AbortReason.StaffRequest;
+            AbortReceived?.Invoke(by, reason);
         }
 
         private async Task SendWs(string json)

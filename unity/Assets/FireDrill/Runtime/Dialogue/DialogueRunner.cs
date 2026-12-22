@@ -45,7 +45,7 @@ namespace FireDrill.Runtime
                 if (to == FlowState.Tutorial) StartTutorial();
                 else if (from == FlowState.Tutorial || to == FlowState.Aborted) { Close(); Quest = null; }
             };
-            flow.RunStarted += _ => { Close(); Quest = null; };
+            flow.Resetting += () => { Close(); Quest = null; };
         }
 
         private void StartTutorial()

@@ -16,6 +16,7 @@
     "anchor_a": [6, 13],
     "anchor_b": [4, 13],
     "min_baseline_m": 1.0,
+    "min_anchor_to_door_m": 1.0,
     "height_tolerance_m": 0.15,
     "require_door_confirm": true
   },
