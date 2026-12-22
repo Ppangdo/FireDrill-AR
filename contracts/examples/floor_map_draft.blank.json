@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "frame": "scan",
+  "source": {"scanner": "manual", "file": "", "scanned_at": ""},
+  "building_id": "",
+  "zones": [],
+  "edges": [],
+  "walls": [],
+  "corners": [],
+  "hints": [],
+  "notes": [],
+  "objects": [],
+  "npcs": [],
+  "fire": null,
+  "checks": []
+}

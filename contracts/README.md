@@ -29,6 +29,7 @@ Unity -batchmode -projectPath unity -runTests -testPlatform PlayMode -testResult
 
 | 경계 | 계약 파일 |
 | --- | --- |
+| I2 맵 초안 | `schemas/floor_map_draft.schema.json` |
 | I3, I4 맵 묶음·검사 | `schemas/map_bundle.schema.json`, `schemas/map_issue.schema.json`, `schemas/scenario.schema.json`의 선택 칸 `title`, `lighting` |
 | I5 버튼 신호 | `schemas/button_press.schema.json`, `schemas/button_heartbeat.schema.json` (요청 본문. 응답은 각 파일의 `$defs/response`) |
 | I10 레포트 조회 | `schemas/report_list.schema.json`(항목 `$defs/report_item`), `schemas/report_detail.schema.json`(I11 조작 기록 `$defs/press`, 항목 설명 `$defs/item_meta`, 재평가 `$defs/server_check`), `schemas/report_summary.schema.json` |

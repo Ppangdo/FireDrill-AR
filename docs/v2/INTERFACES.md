@@ -88,7 +88,7 @@
 | `hints[]`, `notes[]` | 참고 표시, 변환 알림 (새로) |
 | `objects`, `npcs`, `checks` | 빈 목록 |
 | `fire` | `null` |
-| `source` | `{scanner, file, scanned_at}` |
+| `source` | `{scanner, file, scanned_at}`. 스캔 없이 손으로 그리면 `scanner`는 `"manual"`, 나머지 둘은 빈 문자열 |
 
 - 편집기는 A·B를 고르는 순간 모든 좌표를 건물 좌표로 바꾼다. 바꿀 때는 수평 회전과 평행 이동만 쓰고, 크기는 바꾸지 않는다.
 - A·B 거리는 `alignment.min_baseline_m` 이상이어야 한다.

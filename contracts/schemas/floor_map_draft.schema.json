@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "floor_map_draft.schema.json",
+  "title": "Floor map draft in scan coordinates (I2, L1 5.2)",
+  "type": "object",
+  "required": ["schema_version", "frame", "source", "building_id", "zones", "edges", "walls", "corners", "hints", "notes", "objects", "npcs", "fire", "checks"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "frame": {"const": "scan"},
+    "source": {"$ref": "#/$defs/source"},
+    "building_id": {"type": "string", "pattern": "^[a-z0-9_]*$"},
+    "zones": {"type": "array", "items": {"$ref": "#/$defs/zone"}},
+    "edges": {"type": "array", "items": {"$ref": "#/$defs/edge"}},
+    "walls": {"type": "array", "items": {"$ref": "#/$defs/wall"}},
+    "corners": {"type": "array", "items": {"$ref": "#/$defs/corner"}},
+    "hints": {"type": "array", "items": {"$ref": "#/$defs/hint"}},
+    "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}},
+    "objects": {"type": "array", "maxItems": 0},
+    "npcs": {"type": "array", "maxItems": 0},
+    "fire": {"type": "null"},
+    "checks": {"type": "array", "maxItems": 0}
+  },
+  "$defs": {
+    "vec2": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "vec3": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "zoneId": {"type": "string", "pattern": "^z_scan_[0-9]+$"},
+    "edgeId": {"type": "string", "pattern": "^e_scan_[0-9]+$"},
+    "wallId": {"type": "string", "pattern": "^w_[0-9]+$"},
+    "cornerId": {"type": "string", "pattern": "^c_[0-9]+$"},
+    "source": {
+      "type": "object",
+      "required": ["scanner", "file", "scanned_at"],
+      "additionalProperties": false,
+      "properties": {
+        "scanner": {"type": "string", "minLength": 1, "description": "Use manual when drawing without a scan."},
+        "file": {"type": "string", "description": "Empty string for a manual draft without a scan."},
+        "scanned_at": {"type": "string", "description": "Empty string for a manual draft without a scan."},
+        "device": {"type": "string"},
+        "os": {"type": "string"},
+        "file_sha256": {"type": "string"},
+        "story": {"type": "integer"}
+      }
+    },
+    "zone": {
+      "type": "object",
+      "required": ["id", "type", "name", "polygon", "ceiling_h", "floor_y", "scan_ref", "label_hint"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/zoneId"},
+        "type": {"enum": ["room", "corridor", "stair", "elevator_lobby", "exit", "refuge", "unknown"]},
+        "name": {"type": "string"},
+        "polygon": {"type": "array", "items": {"$ref": "#/$defs/vec2"}, "minItems": 3, "description": "floor [x,z], counter-clockwise seen from above (positive shoelace area)"},
+        "ceiling_h": {"type": "number", "exclusiveMinimum": 0},
+        "spawn": {"$ref": "#/$defs/vec3"},
+        "floor_y": {"type": "number"},
+        "scan_ref": {"type": "string"},
+        "label_hint": {"type": ["string", "null"]}
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["id", "from", "to", "type", "jamb_left", "jamb_right", "scan_ref", "confidence"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/edgeId"},
+        "from": {"$ref": "#/$defs/zoneId"},
+        "to": {"oneOf": [{"$ref": "#/$defs/zoneId"}, {"type": "null"}]},
+        "type": {"enum": ["door", "opening"]},
+        "jamb_left": {"$ref": "#/$defs/vec3"},
+        "jamb_right": {"$ref": "#/$defs/vec3"},
+        "top_y": {"type": ["number", "null"]},
+        "handle": {"oneOf": [{"$ref": "#/$defs/vec3"}, {"type": "null"}], "description": "null from the converter; the scanner does not see handles"},
+        "side_from_handle": {"oneOf": [{"$ref": "#/$defs/zoneId"}, {"type": "null"}]},
+        "door_open": {"type": "boolean"},
+        "scan_ref": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 2},
+        "confidence": {"enum": ["low", "medium", "high"]}
+      },
+      "if": {"properties": {"type": {"const": "door"}}},
+      "then": {"required": ["top_y", "handle", "door_open"], "properties": {"top_y": {"type": "number"}}}
+    },
+    "wall": {
+      "type": "object",
+      "required": ["id", "a", "b", "height", "zones", "scan_ref"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/wallId"},
+        "a": {"$ref": "#/$defs/vec3"},
+        "b": {"$ref": "#/$defs/vec3"},
+        "height": {"type": "number", "exclusiveMinimum": 0},
+        "zones": {"type": "array", "items": {"$ref": "#/$defs/zoneId"}, "minItems": 1},
+        "scan_ref": {"type": "string"}
+      }
+    },
+    "corner": {
+      "type": "object",
+      "required": ["id", "pos"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/cornerId"},
+        "pos": {"$ref": "#/$defs/vec3"},
+        "walls": {"type": "array", "items": {"$ref": "#/$defs/wallId"}, "minItems": 2, "maxItems": 2, "uniqueItems": true},
+        "angle_deg": {"type": "number"},
+        "zone": {"$ref": "#/$defs/zoneId"}
+      }
+    },
+    "hint": {
+      "type": "object",
+      "required": ["kind", "pos", "label", "scan_ref"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["stairs", "section"]},
+        "pos": {"$ref": "#/$defs/vec3"},
+        "label": {"type": "string"},
+        "scan_ref": {"type": "string"}
+      }
+    },
+    "note": {
+      "type": "object",
+      "required": ["code", "message_ko", "target"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"type": "string"},
+        "message_ko": {"type": "string"},
+        "target": {
+          "oneOf": [{"$ref": "#/$defs/zoneId"},{"$ref": "#/$defs/edgeId"},{"$ref": "#/$defs/wallId"},{"$ref": "#/$defs/cornerId"},{"type": "null"}]
+        }
+      }
+    }
+  }
+}
