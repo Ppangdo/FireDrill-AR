@@ -9,6 +9,7 @@ using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -165,6 +166,67 @@ namespace FireDrill.Tests.PlayMode
             finally
             {
                 InputSystem.RemoveDevice(keyboard);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator PcPlayer_CanPickUpADroppedExtinguisherAndCheckAnOpenDoorHandle()
+        {
+            BootstrapOptions.Reset();
+            BootstrapOptions.Platform = "pc";
+            BootstrapOptions.Offline = true;
+            BootstrapOptions.LogDir = Paths.Out;
+            var boot = Harness.Launch();
+            yield return Harness.WaitFor(() => boot.Flow.State == FlowState.Calibration, 10f, () => "no calibration");
+            boot.Begin("T10");
+            var pc = (PcPlayer)boot.Platform;
+            yield return Harness.WaitFor(() => boot.Dialogue.NodeId == "intro_1", 5f, () => "no opening dialogue");
+            boot.Dialogue.ChooseIndex(0);
+            yield return Harness.WaitFor(() => pc.InputEnabled && !pc.UiFocus, 5f, () => "PC input disabled");
+            // Batch-mode players have no window focus; without this the queued key events never reach Keyboard.current.
+            var background = InputSystem.settings.backgroundBehavior;
+            var editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode =
+                InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            try
+            {
+                keyboard.MakeCurrent();
+                const string id = "o_ext_corr_s";
+                var item = boot.Building.Objects[id].Go;
+                var target = item.transform.position;
+                pc.Teleport(new Vec3(target.x + 0.9f, 0f, target.z), 270f);
+                UnityEngine.Cursor.lockState = CursorLockMode.None;
+                pc.Camera.transform.LookAt(target);
+                Physics.SyncTransforms();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
+                yield return Harness.WaitFor(() => boot.Items.Inventory.Hand == id, 2f, () => $"initial pickup (focus {pc.FocusedTargetId}, refusal {boot.Items.LastRefusal})");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return Harness.WaitFor(() => !boot.Items.Busy, 3f, () => "pickup cooldown");
+
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.G));
+                yield return Harness.WaitFor(() => item.activeSelf, 2f, () => "G did not drop the extinguisher");
+                Assert.That(item.GetComponent<Collider>().bounds.min.y, Is.EqualTo(0f).Within(0.001f));
+                pc.Camera.transform.LookAt(item.transform.position);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
+                yield return Harness.WaitFor(() => boot.Items.Inventory.Hand == id, 2f, () => "dropped extinguisher was not reachable");
+
+                var door = boot.Building.Doors["e_302_door"];
+                door.SetOpen(true, instant: true);
+                var handle = door.Handle.position;
+                pc.Teleport(new Vec3(handle.x + 0.5f, 0f, handle.z - 0.4f), 270f);
+                pc.Camera.transform.LookAt(handle);
+                Physics.SyncTransforms();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.H));
+                yield return Harness.WaitFor(() => boot.Recorder.Events.Any(e => e.Type == EventTypes.HandleCheck &&
+                    (string)e.Data["edge"] == door.EdgeId), 2f, () => "H did not check the open door's handle");
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(keyboard);
+                InputSystem.settings.backgroundBehavior = background;
+                InputSystem.settings.editorInputBehaviorInPlayMode = editorInput;
             }
         }
 

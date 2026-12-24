@@ -404,7 +404,7 @@ namespace FireDrill.Runtime
 
                 float range = Config.Fire.ExtinguishRangeM;
                 end = ray.GetPoint(range);
-                if (Physics.Raycast(ray, out var hit, range, ~0, QueryTriggerInteraction.Collide))
+                if (Physics.Raycast(ray, out var hit, range, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Collide))
                 {
                     end = hit.point;
                     aimedAtFire = hit.collider.GetComponentInParent<InteractTarget>()?.TargetId == ItemInteractions.FireTarget;

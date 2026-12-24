@@ -246,9 +246,20 @@ namespace FireDrill.Runtime
             var f = _rig.Forward;
             var flat = new Vector3(f.X, 0, f.Z);
             flat = flat.sqrMagnitude > 1e-4f ? flat.normalized : Vector3.forward;
-            var feet = new Vector3(h.X, 0, h.Z) + flat * 0.4f;
-            v.Go.transform.position = _view.transform.TransformPoint(feet + Vector3.up * (v.Go.transform.localScale.y / 2f));
+            var size = _rt.Scene.Objects[_kinds[id]].SizeM;
+            var halfSize = new Vector3(size[0], size[1], size[2]) / 2f;
+            var floorCenter = new Vector3(h.X, halfSize.y, h.Z);
+            float clearance = _rt.Pc.BodyRadiusM + Mathf.Max(halfSize.x, halfSize.z);
+            // Sweep the item's footprint so it stays on this side of walls and furniture. Building coordinates → world.
+            var root = _view.transform;
+            float padding = _rt.Scene.WallThicknessM / 2f;
+            var sweepCenter = floorCenter + Vector3.up * padding;
+            if (Physics.BoxCast(root.TransformPoint(sweepCenter), halfSize, root.TransformDirection(flat), out var obstacle, root.rotation,
+                clearance + padding, ~0, QueryTriggerInteraction.Ignore))
+                clearance = Mathf.Max(0f, obstacle.distance - padding);
+            v.Go.transform.position = root.TransformPoint(floorCenter + flat * clearance);
             v.Go.SetActive(true);
+            Physics.SyncTransforms();
         }
 
         private bool InRange(string id, float range)

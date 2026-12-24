@@ -85,8 +85,9 @@ namespace FireDrill.Runtime
                 case IntentKind.HandleCheck:
                     if (!Door(intent.TargetId, out var d)) break;
                     if (intent.HoldSeconds is float held && held + 1e-4f < _pc.HandleHoldS) { LastRefusal = "handle hold too short"; break; } // null (staff) = met
-                    var handle = d.Handle ?? new Vec3(d.Center.X, 1f, d.Center.Z);
-                    if (!InRange(handle, _pc.HandleRangeM, "handle")) break;
+                    // The real knob, which moves with the door, in building coordinates like the head.
+                    var handle = _view.transform.InverseTransformPoint(_view.Doors[d.Id].Handle.position);
+                    if (!InRange(new Vec3(handle.x, handle.y, handle.z), _pc.HandleRangeM, "handle")) break;
                     _checkedAt[d.Id] = _flow.T;
                     bool hot = Hot(d);
                     _recorder.Record(EventTypes.HandleCheck, new { edge = d.Id, hot });
