@@ -39,7 +39,7 @@ def assert_valid(v: Draft202012Validator, doc, label: str) -> None:
 
 
 CONFIG_FILES = ["zone_graph", "scenario", "fire", "evaluation", "dialogue", "npc_cache", "app_config", "runtime"]
-GOLDEN_NAMES = ["model_run", "fail_run", "na_run"]
+GOLDEN_NAMES = ["model_run", "fail_run", "na_run", "button_run", "nocheck_run", "tracking_lost_run"]
 
 
 @pytest.mark.parametrize("name", CONFIG_FILES)
@@ -195,6 +195,44 @@ def test_golden_expected(name):
     assert got["total_pct"] == exp["total_pct"]
 
 
+@pytest.mark.parametrize(("first", "second", "expected"), [
+    ({}, {"checkable": False}, "good"),  # missing defaults to true
+    ({"checkable": False}, {"checkable": False}, "na"),
+    ({"checkable": False, "hot": True}, {"checkable": True}, "good"),
+    ({"checkable": True, "hot": True}, {"checkable": False}, "poor"),
+    ({"checkable": False}, {"checkable": True, "checked_before": False}, "poor"),
+    ({"checkable": True}, {"checkable": True, "checked_before": False}, "normal"),
+])
+def test_door_check_filter(first, second, expected):
+    events = ref_eval.load_log(GOLDEN / "model_run.jsonl")
+    a, b = [e["data"] for e in events if e["type"] == "DOOR_OPEN"]
+    a.update(first)
+    b.update(second)
+    assert ref_eval.evaluate(events, *ref_eval.default_inputs())["grades"]["door_check"] == expected
+
+
+def test_button_press_metadata():
+    events = ref_eval.load_log(GOLDEN / "button_run.jsonl")
+    actions = {e["type"]: e["data"] for e in events}
+    for kind in ("PICKUP", "TOWEL_EQUIP", "TOWEL_WET", "HANDLE_CHECK", "ALARM_PRESSED"):
+        data = actions[kind]
+        staff = kind == "ALARM_PRESSED"
+        assert data["source"] == ("staff" if staff else "button")
+        assert ("held_s" in data) == (not staff)
+        assert data["server_time"] and data["dist_m"] >= 0
+    assert actions["PICKUP"]["press_id"] == actions["TOWEL_EQUIP"]["press_id"]
+
+
+def test_tracking_hold_freezes_run_clock():
+    events = ref_eval.load_log(GOLDEN / "tracking_lost_run.jsonl")
+    abort, = [e for e in events if e["type"] == "ABORT"]
+    assert abort["data"] == {"by": "system", "reason": "tracking_lost"}
+    assert abort["t"] == events[-1]["t"] == 22
+    # GameFlow.Abort: ABORT, STATE_CHANGE to Aborted (never Ending), RUN_END.
+    assert [e["type"] for e in events[-3:]] == ["ABORT", "STATE_CHANGE", "RUN_END"]
+    assert events[-2]["data"] == {"from": "Fire", "to": "Aborted"}
+
+
 # ---- play scripts ----------------------------------------------------------
 
 @pytest.mark.parametrize("path", sorted(PLAYSCRIPTS.glob("*.json")), ids=lambda p: p.name)
@@ -207,6 +245,23 @@ def test_playscripts(path, zg):
     for step in doc["steps"]:
         if "target" in step:
             assert step["target"] in obj_ids | edge_ids | npc_ids, f"{path.name}: unknown target {step['target']}"
+
+
+def test_v2_playscript_steps():
+    v = validator("playscript")
+    doc = load(PLAYSCRIPTS / "model_play.json")
+    doc.update(start="briefing", door_mode="crossing", checkable_edges=["e_stair_b"])
+    for source in ("staff", "button"):
+        step = {"do": "intent", "kind": "use", "source": source}
+        doc["steps"] = [step]
+        assert not v.is_valid(doc)
+        step["press_id"] = "p_alarm"
+        assert_valid(v, doc, source)
+    for action in ("tracking", "server"):
+        doc["steps"] = [{"do": action}]
+        assert not v.is_valid(doc)
+        doc["steps"][0]["on"] = False
+        assert_valid(v, doc, action)
 
 
 # ---- pydantic models round-trip --------------------------------------------

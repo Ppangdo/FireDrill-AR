@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "log": "button_run.jsonl",
+  "description": "버튼으로 수건 착용·적시기, 교관 경보, 302호 문 통과 후 남쪽 계단 손잡이 확인",
+  "outcome": "escaped",
+  "total_pct": 100,
+  "grades": {
+    "alert": "good",
+    "evac_delay": "good",
+    "no_elevator": "good",
+    "door_check": "good",
+    "nose_mouth": "good",
+    "low_posture": "good",
+    "extinguish": "na",
+    "blocked_response": "na",
+    "belongings": "good",
+    "warn_others": "good"
+  }
+}

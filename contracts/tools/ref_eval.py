@@ -138,7 +138,7 @@ def evaluate(events: list[dict], graph: ZoneGraph, scenario: dict, cfg: dict) ->
 
     # door_check
     th = items_cfg["door_check"]["thresholds"]
-    opens = [e for e in after if e["type"] == "DOOR_OPEN"]
+    opens = [e for e in after if e["type"] == "DOOR_OPEN" and e["data"].get("checkable", True)]
     if not opens:
         grades["door_check"] = "na"
     elif any(e["data"]["hot"] for e in opens):
