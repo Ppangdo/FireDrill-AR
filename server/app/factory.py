@@ -11,7 +11,6 @@ import hmac
 import io
 import json
 import logging
-import uuid
 from datetime import datetime, timezone
 from typing import Any
 
@@ -19,11 +18,11 @@ from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
-from sqlmodel import Session, func, select
+from sqlmodel import Session, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import maps, schemas as api
-from .db import Building, EvaluationRow, EventRow, ReportRow, Run, TrainingSession, init_db, make_engine, utcnow
+from . import maps, runs, schemas as api
+from .db import Building, EventRow, ReportRow, Run, init_db, make_engine, utcnow
 from .devices import DeviceHub
 from .llm import LlmBackend, LlmRelay
 from .settings import Settings
@@ -49,7 +48,8 @@ def _load_json(path) -> dict:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None = _AUTO) -> FastAPI:
+def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None = _AUTO,
+               *, clock=None) -> FastAPI:
     settings = settings or Settings()
     engine = make_engine(settings)
     init_db(engine, settings)
@@ -61,7 +61,9 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
     if settings.llm_mode == "claude" and relay.mode == "off":
         log.warning("LLM_MODE=claude but ANTHROPIC_API_KEY is empty: using fallback responses only")
 
-    app = FastAPI(title="FireDrill-AR server", version="2")
+    manager = runs.RunManager(engine, settings, clock)
+    app = FastAPI(title="FireDrill-AR server", version="2", lifespan=manager.lifespan)
+    app.state.runs = manager
     app.state.settings, app.state.engine, app.state.relay, app.state.hub = settings, engine, relay, hub
 
     # ---- errors: always {"error": {"code", "message"}} ----------------------
@@ -103,6 +105,8 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
         if other != rid:
             raise ApiError(422, f"{what} run_id {other} does not match path run {rid}")
 
+    app.include_router(runs.router(manager, device_token, get_run, same_run, ApiError))
+
     # ---- REST (14.6) --------------------------------------------------------
 
     @app.get("/health", response_model=api.HealthResponse, dependencies=auth)
@@ -117,69 +121,6 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
             if b is None:
                 raise ApiError(404, f"building {building_id} not found")
             return JSONResponse(b.zone_graph)
-
-    @app.post("/sessions", response_model=api.CreateSessionResponse, response_model_exclude_none=True, dependencies=auth)
-    def create_session(body: api.CreateSessionRequest):
-        with Session(engine) as s:
-            if s.get(Building, body.building_id) is None:
-                raise ApiError(404, f"building {body.building_id} not found")
-            sid = uuid.uuid4()
-            s.add(TrainingSession(id=str(sid), building_id=body.building_id,
-                                  participant_code=body.participant_code, device=body.device_id))
-            s.commit()
-        return api.CreateSessionResponse(session_id=sid)
-
-    @app.post("/sessions/{sid}/runs", response_model=api.CreateRunResponse, dependencies=auth)
-    def create_run(sid: str, body: api.CreateRunRequest):
-        with Session(engine) as s:
-            if s.get(TrainingSession, sid) is None:
-                raise ApiError(404, f"session {sid} not found")
-            rid = uuid.uuid4()
-            s.add(Run(id=str(rid), session_id=sid, scenario_id=body.scenario_id, attempt=body.attempt))
-            s.commit()
-        return api.CreateRunResponse(run_id=rid)
-
-    @app.post("/runs/{rid}/events", response_model=api.PostEventsResponse, dependencies=auth)
-    def post_events(rid: str, body: api.PostEventsRequest):
-        with Session(engine) as s:
-            get_run(s, rid)
-            for e in body.events:
-                same_run(rid, e.run_id, f"event seq {e.seq}")
-            seqs = [e.seq for e in body.events]
-            existing = set(s.exec(select(EventRow.seq).where(EventRow.run_id == rid,
-                                                             EventRow.seq.in_(seqs))).all()) if seqs else set()
-            accepted = 0
-            for e in body.events:  # (run_id, seq) already stored or repeated in this batch -> ignored
-                if e.seq in existing:
-                    continue
-                existing.add(e.seq)
-                s.add(EventRow(run_id=rid, seq=e.seq, t=e.t, type=e.type, zone=e.zone, pos=list(e.pos),
-                               head_ratio=e.head_ratio, c_head=e.c_head, fed=e.fed, zone_d=e.zone_d,
-                               layer_y=e.layer_y, data=e.data))
-                accepted += 1
-            s.commit()
-            last = s.exec(select(func.max(EventRow.seq)).where(EventRow.run_id == rid)).one()
-        return api.PostEventsResponse(accepted=accepted, last_seq=last or 0)
-
-    @app.post("/runs/{rid}/finish", response_model=api.OkResponse, dependencies=auth)
-    def finish_run(rid: str, body: api.FinishRunRequest):
-        ev = body.evaluation
-        same_run(rid, ev.run_id, "evaluation")
-        if ev.outcome != body.outcome:
-            raise ApiError(422, f"outcome {body.outcome} does not match evaluation.outcome {ev.outcome}")
-        with Session(engine) as s:
-            run = get_run(s, rid)
-            run.outcome, run.ended_at = body.outcome, utcnow()
-            row = s.get(EvaluationRow, rid) or EvaluationRow(run_id=rid, outcome=ev.outcome, total_pct=0,
-                                                             elapsed_s=0)
-            row.outcome, row.total_pct, row.elapsed_s = ev.outcome, ev.total_pct, ev.elapsed_s
-            row.items = [i.model_dump() for i in ev.items]
-            row.timeline = [p.model_dump() for p in ev.timeline]
-            row.weak_zones = list(ev.weak_zones)
-            s.add(run)
-            s.add(row)
-            s.commit()
-        return api.OkResponse()
 
     @app.post("/runs/{rid}/report", response_model=api.ReportResponse, dependencies=auth)
     async def report(rid: str, body: api.ReportRequest):
@@ -229,7 +170,10 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
 
     @app.post("/staff/abort/{device_id}", response_model=api.OkResponse, dependencies=auth)
     async def staff_abort(device_id: str):
-        if not await hub.abort(device_id, by="staff"):
+        state = hub.states.get(device_id)
+        phone = (state and state.status and state.status.phase) or await asyncio.to_thread(
+            manager.has_active_device, device_id)
+        if not await hub.abort(device_id, by="staff", reason="staff_request" if phone else None):
             raise ApiError(404, f"device {device_id} is not connected")
         log.warning("abort sent to %s", device_id)
         return api.OkResponse()
@@ -251,9 +195,13 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
                 try:
                     msg = json.loads(raw)
                     if isinstance(msg, dict) and msg.get("type") == "status":
-                        hub.update(device_id, api.WsStatus.model_validate(msg))
-                except (json.JSONDecodeError, ValidationError) as e:
-                    log.info("ignored bad ws message from %s: %s", device_id, str(e)[:200])
+                        status = api.WsStatus.model_validate(msg)
+                        closed = await asyncio.to_thread(manager.status, device_id, status.run_id)
+                        hub.update(device_id, status)
+                        if closed:
+                            await conn.send(api.WsAbort(by="system", reason="network").model_dump())
+                except (json.JSONDecodeError, ValidationError):
+                    log.info("ignored bad ws message from %s", device_id)
         except WebSocketDisconnect:
             pass
         finally:

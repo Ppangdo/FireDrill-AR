@@ -150,7 +150,7 @@ CreateSessionBody = CreateSessionRequestV2 | CreateSessionRequest
 
 
 class CreateSessionResponse(Strict):
-    schema_version: SchemaVersion = 1
+    schema_version: Literal[1, 2] = 1
     session_id: UUID
     participant_code: str | None = Field(default=None, pattern=PARTICIPANT_CODE,
                                          description="v2 only: normalized participant code")
