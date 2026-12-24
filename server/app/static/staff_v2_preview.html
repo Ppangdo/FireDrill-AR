@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>교관 화면 미리보기</title>
+  <style>
+    :root { font:16px/1.45 system-ui,sans-serif; color:#202b3c; background:#f2f5f9; }
+    * { box-sizing:border-box } body { margin:0 } header { display:flex; justify-content:space-between; align-items:center; gap:1rem; background:#fff; padding:1rem 1.4rem; border-bottom:1px solid #dce3ec }
+    h1 { margin:0; font-size:1.2rem } main { max-width:75rem; margin:auto; padding:1rem } .bar { display:flex; flex-wrap:wrap; gap:.6rem; align-items:center }
+    .card { background:#fff; border:1px solid #dce3ec; border-radius:.8rem; padding:1rem; margin:1rem 0 }
+    .maps { display:grid; grid-template-columns:repeat(auto-fit,minmax(17rem,1fr)); gap:.8rem } .map { border:1px solid #dce3ec; border-radius:.6rem; padding:.8rem }
+    .device { color:#596579 } button { font:inherit; padding:.5rem .75rem; border:1px solid #aab6c6; border-radius:.45rem; background:white; cursor:pointer }
+    button.danger { color:#a22; border-color:#c77 } .alert { background:#fff7e0; border-left:.25rem solid #d8a400; margin:.45rem 0; padding:.5rem .7rem }
+    table { border-collapse:collapse; width:100% } th,td { text-align:left; padding:.55rem; border-bottom:1px solid #e3e8ef }
+    .pill { display:inline-block; border-radius:2rem; background:#e6f4eb; padding:.2rem .6rem } #message { min-height:1.5rem; color:#166534 }
+  </style>
+</head>
+<body>
+  <header><h1>교관 화면 <span class="device">가짜 API 미리보기</span></h1><div class="bar"><button id="install">설치 확인 시작</button><a id="reports-link" href="/staff/reports-preview">레포트 미리보기</a></div></header>
+  <main>
+    <section class="card"><div class="bar"><strong>서버 시간</strong><span id="server-time">가짜 응답 · 2026-12-17T09:00:00Z</span><span class="pill">연결됨</span></div><p id="message" role="status"></p></section>
+    <section class="card"><h2>맵별 훈련 상태</h2><div class="maps" id="maps"></div></section>
+    <section class="card"><h2>최근 버튼 신호·확인</h2><table><thead><tr><th>시각</th><th>버튼</th><th>넘김</th><th>확인</th></tr></thead><tbody>
+      <tr><td>09:00:01</td><td>btn_door_class</td><td>전달됨 · p_demo_1</td><td>반영됨 · ack_received_at</td></tr>
+      <tr><td>09:00:03</td><td>btn_towel</td><td>전달 안 됨 · device_offline</td><td>—</td></tr>
+    </tbody></table></section>
+    <section class="card"><h2>확인할 경고</h2><div id="alerts"></div></section>
+  </main>
+  <script>
+    const fake = [
+      { floor_map_id:"fm_school_3f", name:"본관 3층", active_run:{run_id:"run_demo_1", participant_code:"2-3-07", phase:"training", device_connected:true}, presses:2 },
+      { floor_map_id:"fm_school_2f", name:"본관 2층", active_run:null, presses:0 }
+    ];
+    const maps = document.querySelector("#maps");
+    for (const item of fake) {
+      const card = document.createElement("article"); card.className="map";
+      const title = document.createElement("h3"); title.textContent=item.name; card.append(title);
+      const state = document.createElement("p"); state.textContent=item.active_run ? `${item.active_run.participant_code} · ${item.active_run.phase} · 버튼 ${item.presses}회` : "진행 중인 훈련 없음"; card.append(state);
+      if (item.active_run) {
+        const abort = document.createElement("button"); abort.className="danger"; abort.textContent="비상 중단"; abort.addEventListener("click",()=>document.querySelector("#message").textContent=`가짜 API: ${item.active_run.run_id} 중단 요청을 보냈습니다.`); card.append(abort);
+        const close = document.createElement("button"); close.textContent="맵 잠금 풀기"; close.addEventListener("click",()=>document.querySelector("#message").textContent=`가짜 API: ${item.active_run.run_id} 잠금 해제 확인이 필요합니다.`); card.append(close);
+      }
+      maps.append(card);
+    }
+    for (const text of ["버튼 응답 없음 · device_offline", "ACK 대기 초과 · press_id p_demo_1", "폰 상태가 오래됨 · status_age_s"]) {
+      const row=document.createElement("p"); row.className="alert"; row.textContent=text; document.querySelector("#alerts").append(row);
+    }
+    document.querySelector("#install").addEventListener("click",()=>document.querySelector("#message").textContent="가짜 설치 확인을 시작했습니다.");
+    const token = new URLSearchParams(location.search).get("token");
+    if (token) document.querySelector("#reports-link").href += `?token=${encodeURIComponent(token)}`;
+  </script>
+</body>
+</html>

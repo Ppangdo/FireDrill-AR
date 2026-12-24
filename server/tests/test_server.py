@@ -473,6 +473,17 @@ def test_staff_page(client):
     assert "비상 중단" in r.text and "/staff/abort/" in r.text
 
 
+def test_v2_preview_pages_are_available_only_with_staff_token(client):
+    for path, marker in (("/staff/v2-preview", "가짜 API 미리보기"),
+                         ("/staff/reports-preview", "훈련 레포트")):
+        denied = client.get(path)
+        assert_error(denied, 401, "bad_token")
+        response = client.get(f"{path}?token=tok-staff")
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("text/html")
+        assert marker in response.text
+
+
 def test_ws_rejects_bad_token(client):
     for url in ("/ws/device/pc-01", "/ws/device/pc-01?token=wrong", "/ws/device/pc-01?token=tok-staff"):
         with pytest.raises(WebSocketDisconnect) as ei:
