@@ -85,7 +85,7 @@ namespace FireDrill.Runtime
             foreach (var o in _objects.Values)
             {
                 if (!_view.Objects.TryGetValue(o.Id, out var v)) continue;
-                v.Go.transform.position = SceneBuilder.ToWorld(o.Pos);
+                v.Go.transform.position = _view.transform.TransformPoint(SceneBuilder.ToWorld(o.Pos));
                 v.Go.SetActive(true);
             }
         }
@@ -127,7 +127,7 @@ namespace FireDrill.Runtime
 
         private void Use(Intent intent)
         {
-            if (intent.TargetId == FireTarget) { Spray(intent.HoldSeconds); return; }
+            if (intent.TargetId == FireTarget) { Spray(intent.HoldSeconds ?? 0f); return; }
             var id = intent.TargetId;
             if (id == null || !_kinds.TryGetValue(id, out var kind)) { LastRefusal = "nothing to use: " + id; return; }
             if (!InRange(id, _rt.Pc.InteractRangeM)) return;
@@ -140,7 +140,7 @@ namespace FireDrill.Runtime
                     break;
                 case "faucet":
                     if (!Inventory.HasTowel) { LastRefusal = "no towel to wet"; break; }
-                    if (intent.HoldSeconds + 1e-4f < _rt.Pc.FaucetHoldS) { LastRefusal = "faucet hold too short"; break; }
+                    if (intent.HoldSeconds is float held && held + 1e-4f < _rt.Pc.FaucetHoldS) { LastRefusal = "faucet hold too short"; break; } // null (staff) = met
                     Inventory.WetTowel();
                     _recorder.Record(EventTypes.TowelWet);
                     TowelWetted?.Invoke();
@@ -250,24 +250,26 @@ namespace FireDrill.Runtime
             var halfSize = new Vector3(size[0], size[1], size[2]) / 2f;
             var floorCenter = new Vector3(h.X, halfSize.y, h.Z);
             float clearance = _rt.Pc.BodyRadiusM + Mathf.Max(halfSize.x, halfSize.z);
-            // Sweep the item's footprint so it stays on this side of walls and furniture.
+            // Sweep the item's footprint so it stays on this side of walls and furniture. Building coordinates → world.
+            var root = _view.transform;
             float padding = _rt.Scene.WallThicknessM / 2f;
             var sweepCenter = floorCenter + Vector3.up * padding;
-            if (Physics.BoxCast(sweepCenter, halfSize, flat, out var obstacle, Quaternion.identity,
+            if (Physics.BoxCast(root.TransformPoint(sweepCenter), halfSize, root.TransformDirection(flat), out var obstacle, root.rotation,
                 clearance + padding, ~0, QueryTriggerInteraction.Ignore))
                 clearance = Mathf.Max(0f, obstacle.distance - padding);
-            v.Go.transform.position = floorCenter + flat * clearance;
+            v.Go.transform.position = root.TransformPoint(floorCenter + flat * clearance);
             v.Go.SetActive(true);
             Physics.SyncTransforms();
         }
 
         private bool InRange(string id, float range)
         {
-            var pos = _view.Objects.TryGetValue(id, out var v) ? v.Go.transform.position : SceneBuilder.ToWorld(_objects[id].Pos);
+            var pos = _view.Objects.TryGetValue(id, out var v) ? _view.transform.InverseTransformPoint(v.Go.transform.position) : SceneBuilder.ToWorld(_objects[id].Pos);
             if (v != null && v.Go.TryGetComponent<Collider>(out var collider))
             {
                 var head = _rig.Head;
-                pos = collider.ClosestPoint(new Vector3(head.X, pos.y, head.Z));
+                var probe = _view.transform.TransformPoint(new Vector3(head.X, pos.y, head.Z));
+                pos = _view.transform.InverseTransformPoint(collider.ClosestPoint(probe));
             }
             float d = HorizontalDistance(pos);
             if (d <= range) return true;

@@ -1,0 +1,21 @@
+{
+    "name": "FireDrill.Platform.Mobile.Display",
+    "rootNamespace": "FireDrill.Platform.Mobile.Display",
+    "references": [
+        "FireDrill.Core",
+        "FireDrill.Runtime",
+        "FireDrill.Platform.Mobile.Input",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Newtonsoft.Json.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

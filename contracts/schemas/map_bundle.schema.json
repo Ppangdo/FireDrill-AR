@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "map_bundle.schema.json",
+  "title": "Map bundle (docs/v2/INTERFACES.md I3 upload, I4 download)",
+  "description": "I3 (L1 -> L2): schema_version, name, floor_map, scenarios, files, editor_state?. I4 (L2 -> L1, L4, L6) adds zone_graph and buttons, made by the server.",
+  "type": "object",
+  "required": ["schema_version", "name", "floor_map", "scenarios", "files"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "name": {"type": "string", "minLength": 1, "description": "list display name, e.g. 본관 3층"},
+    "floor_map": {"$ref": "floor_map.schema.json"},
+    "scenarios": {
+      "type": "array", "items": {"$ref": "scenario.schema.json"},
+      "minItems": 1, "maxItems": 1,
+      "description": "v1 bundle: exactly one scenario (decision X1)"
+    },
+    "files": {
+      "type": "array", "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+\\.(jpg|png)$"},
+      "description": "anchor guide photos"
+    },
+    "editor_state": {
+      "type": "object",
+      "description": "optional; the server only keeps it, the phone ignores it",
+      "properties": {
+        "draft": {"type": "object", "description": "I2 draft (floor_map_draft, L1)"},
+        "anchor_corners": {
+          "type": "object", "required": ["A", "B"], "additionalProperties": false,
+          "properties": {
+            "A": {"type": "string", "pattern": "^c_"},
+            "B": {"type": "string", "pattern": "^c_"}
+          }
+        }
+      }
+    },
+    "zone_graph": {"$ref": "zone_graph.schema.json", "description": "I4 only: ref_floor_map.to_zone_graph result made by the server"},
+    "buttons": {
+      "type": "array",
+      "description": "I4 only: button pairs of this map whose target is in this version",
+      "items": {"$ref": "#/$defs/button_pair"}
+    }
+  },
+  "$defs": {
+    "button_pair": {
+      "type": "object", "required": ["button_id", "target_id", "label"], "additionalProperties": false,
+      "properties": {
+        "button_id": {"type": "string", "pattern": "^btn_[a-z0-9_]+$"},
+        "target_id": {"type": "string", "pattern": "^(o_|e_)"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 20}
+      }
+    }
+  }
+}

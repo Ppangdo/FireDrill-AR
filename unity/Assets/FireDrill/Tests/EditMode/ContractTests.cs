@@ -90,6 +90,13 @@ namespace FireDrill.Tests
             Assert.AreEqual(3, r.Scene.HandleSizeM.Length);
             Assert.AreEqual(9, r.Scene.Colors.Count);
             Assert.AreEqual(500, r.Network.UploadBatchMax);
+            // v2 keys (INTERFACES X5 values)
+            Assert.AreEqual(3f, r.Tracking.LostGraceS, 1e-6f);
+            Assert.AreEqual(30f, r.Network.LostAbortS, 1e-6f);
+            Assert.AreEqual(0.5f, r.Interact.ButtonHandleMinHoldS, 1e-6f);
+            Assert.IsFalse(r.Items.SprayFromAnySlot);
+            Assert.AreEqual("toggle", r.Doors.OpenBy);
+            Assert.AreEqual(0.15f, r.Doors.Crossing.WidthMarginM, 1e-6f);
         }
 
         [TestCase("model_run")]

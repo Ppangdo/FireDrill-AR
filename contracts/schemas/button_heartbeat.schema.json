@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "button_heartbeat.schema.json",
+  "title": "Button heartbeat, POST /buttons/{button_id}/heartbeat body (docs/v2/INTERFACES.md I5, L2 5.2, L3 5.2). The response is $defs/response",
+  "type": "object",
+  "required": ["schema_version", "boot", "uptime_s", "battery_pct", "rssi", "fw"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "boot": {"type": "integer", "minimum": 1},
+    "uptime_s": {"type": "integer", "minimum": 0},
+    "battery_pct": {"oneOf": [{"type": "integer", "minimum": 0, "maximum": 100}, {"type": "null"}]},
+    "rssi": {"oneOf": [{"type": "integer", "description": "dBm"}, {"type": "null"}]},
+    "fw": {"type": "string", "maxLength": 32}
+  },
+  "$defs": {
+    "response": {
+      "type": "object",
+      "required": ["schema_version", "ok", "heartbeat_s", "stay_awake"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {"const": 1},
+        "ok": {"type": "boolean"},
+        "heartbeat_s": {"type": "number", "exclusiveMinimum": 0, "description": "setting buttons.heartbeat_s; the button uses it from the next heartbeat"},
+        "stay_awake": {"type": "boolean", "description": "true: no deep sleep (decided by L2)"}
+      }
+    }
+  }
+}

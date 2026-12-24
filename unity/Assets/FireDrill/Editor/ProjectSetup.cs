@@ -17,6 +17,8 @@ namespace FireDrill.Editor
         public override void PrepareForBuild(UnityEditor.Build.BuildPlayerContext context)
         {
             if (context.BuildPlayerOptions.target != BuildTarget.Android) return;
+            // The phone build has already packed its own copy there (platform = mobile): BuildMobile.PackConfig.
+            if (Directory.Exists("Assets/StreamingAssets/FireDrill/Config")) return;
             foreach (var file in Directory.GetFiles("Assets/FireDrill/Config", "*.json"))
                 context.AddAdditionalPathToStreamingAssets(file, "FireDrill/Config/" + Path.GetFileName(file));
         }

@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "map_issue.schema.json",
+  "title": "One map check result (docs/v2/INTERFACES.md I3, L2 5.1). POST /maps/validate and 422 map_invalid return a list of these",
+  "type": "object",
+  "required": ["path", "code", "level", "message_ko", "target"],
+  "additionalProperties": false,
+  "properties": {
+    "path": {"type": "string", "minLength": 1, "description": "JSON path in the bundle, e.g. $.floor_map.edges[3].to"},
+    "code": {
+      "description": "code list v1, fixed in contracts/README.md",
+      "enum": [
+        "edge_same_zone", "edge_side_missing", "no_exit", "anchor_near_door",
+        "zone_unreachable", "no_exit_path", "edge_far_from_zones", "zone_overlap", "zone_type_unknown",
+        "door_handle_missing", "baseline_short", "spawn_outside",
+        "bundle_floor_mismatch", "file_missing", "file_unlisted",
+        "schema_invalid"
+      ]
+    },
+    "level": {"enum": ["error", "warn"], "description": "any error = not saved; warn only = saved"},
+    "message_ko": {"type": "string", "minLength": 1},
+    "target": {
+      "oneOf": [{"type": "string", "pattern": "^(z_|e_|o_|npc_|c_)"}, {"type": "null"}],
+      "description": "the object the issue is about; always set when there is one"
+    }
+  }
+}

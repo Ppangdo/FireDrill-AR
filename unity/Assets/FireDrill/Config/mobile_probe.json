@@ -1,0 +1,8 @@
+{
+    "minimumDoorHeight": 0.5,
+    "minBaseline": 1.0,
+    "distanceTolerance": 0.15,
+    "minAnchorToDoor": 1.0,
+    "handleMinHeight": 0.6,
+    "handleMaxHeight": 1.4
+}

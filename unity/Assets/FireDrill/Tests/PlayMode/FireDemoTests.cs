@@ -58,6 +58,113 @@ namespace FireDrill.Tests.PlayMode
             Assert.AreEqual(boot.Recorder.Events.Count, Harness.FileLines(boot.LastRunFile).Length);
         }
 
+        private sealed class TestHand : IAimSource
+        {
+            public bool Tracked;
+            public bool TryGetAimRay(out Ray ray)
+            {
+                ray = new Ray(Vector3.right, Vector3.up);
+                return Tracked;
+            }
+        }
+
+        [Test]
+        public void LostHand_DoesNotSwitchToCameraAim()
+        {
+            var go = new GameObject("AimCamera");
+            try
+            {
+                var camera = go.AddComponent<Camera>();
+                var hand = new TestHand { Tracked = true };
+                Assert.IsTrue(SprayAim.TryResolve(hand, camera, out var ray));
+                Assert.AreEqual(Vector3.right, ray.origin);
+                hand.Tracked = false;
+                Assert.IsFalse(SprayAim.TryResolve(hand, camera, out _));
+                Assert.IsTrue(SprayAim.TryResolve(null, camera, out ray));
+                Assert.Less(Vector3.Angle(camera.transform.forward, ray.direction), 0.01f);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+
+        [Test]
+        public void TrackedCameraPose_IsRelativeToAlignedBuilding()
+        {
+            var go = new GameObject("Building");
+            try
+            {
+                var building = go.AddComponent<BuildingView>();
+                go.transform.SetPositionAndRotation(Vector3.right * 10, Quaternion.Euler(0, 75, 0));
+                var position = new Vector3(1, 1.6f, 3);
+                var rotation = Quaternion.Euler(-20, 35, 0);
+                var pose = building.ToBuildingPose(new Pose(go.transform.TransformPoint(position),
+                    go.transform.rotation * rotation));
+                Assert.Less(Vector3.Distance(position, pose.position), 0.001f);
+                Assert.Less(Quaternion.Angle(rotation, pose.rotation), 0.1f);
+            }
+            finally { Object.DestroyImmediate(go); }
+        }
+        [UnityTest]
+        public IEnumerator Realignment_PreservesNpcZoneAndMovesFireAndCrackleTogether()
+        {
+            var boot = Launch("walk_play", out _);
+            yield return Harness.WaitFor(() => boot.Flow.State == FlowState.Fire, 20f, () => "no fire");
+            var root = boot.Building.transform;
+            var agent = boot.Npcs.Agents["npc_junho"];
+            var zone = agent.Zone;
+            var before = root.InverseTransformPoint(agent.transform.position);
+            var flame = root.InverseTransformPoint(boot.FireView.transform.position);
+            var sound = boot.Audio.transform.Find("Crackle");
+            var audioPoint = root.InverseTransformPoint(sound.position);
+            root.SetPositionAndRotation(new Vector3(11, 1, -4), Quaternion.Euler(0, 67, 0));
+            Assert.AreEqual(zone, agent.Zone);
+            Assert.Less(Vector3.Distance(root.TransformPoint(before), agent.transform.position), 0.001f);
+            Assert.Less(Vector3.Distance(root.TransformPoint(flame), boot.FireView.transform.position), 0.001f);
+            Assert.Less(Vector3.Distance(root.TransformPoint(audioPoint), sound.position), 0.001f);
+            foreach (var ps in boot.FireView.GetComponentsInChildren<ParticleSystem>())
+                Assert.AreEqual(ParticleSystemSimulationSpace.Local, ps.main.simulationSpace);
+        }
+
+        /// <summary>The drop sweep and the knob check work on world transforms; the trainee is in building coordinates.</summary>
+        [UnityTest]
+        public IEnumerator MovedBuilding_DropAndHandleCheckStayInBuildingCoordinates()
+        {
+            var boot = Launch("walk_play", out var player);
+            yield return Harness.WaitFor(() => boot.Flow.State == FlowState.Fire, 20f, () => "no fire");
+            player.enabled = false;
+            var root = boot.Building.transform;
+            root.SetPositionAndRotation(new Vector3(110, 1, -40), Quaternion.Euler(0, 67, 0));
+            const string id = "o_ext_corr_s";
+            var item = boot.Building.Objects[id].Go;
+            var size = boot.Config.Runtime.Scene.Objects["extinguisher"].SizeM;
+            float full = boot.Config.Runtime.Pc.BodyRadiusM + Mathf.Max(size[0], size[2]) / 2f;
+
+            Vector3 DropAt(Vec3 feet, float yaw)
+            {
+                item.SetActive(false);
+                Assert.IsNull(boot.Items.Inventory.Pickup(id));
+                player.Teleport(feet, yaw);
+                Physics.SyncTransforms();
+                player.Raise(new Intent(IntentKind.Drop));
+                Assert.IsTrue(item.activeSelf);
+                return root.InverseTransformPoint(item.transform.position);
+            }
+
+            // Corridor, nothing ahead: the whole clearance in front, standing on the floor.
+            var open = DropAt(new Vec3(1f, 0f, 4f), 0f);
+            Assert.Less(Vector3.Distance(new Vector3(1f, size[1] / 2f, 4f + full), open), 0.01f, open.ToString("F3"));
+            // Facing the corridor's west wall (x = 0) from closer than that: this side of the wall.
+            var near = DropAt(new Vec3(full - 0.05f, 0f, 4f), 270f);
+            Assert.Greater(near.x, 0f, near.ToString("F3"));
+
+            var door = boot.Building.Doors["e_302_door"];
+            door.SetOpen(true, instant: true);
+            var knob = root.InverseTransformPoint(door.Handle.position);
+            player.Teleport(new Vec3(knob.x + 0.3f, 0f, knob.z), 270f);
+            player.Raise(new Intent(IntentKind.HandleCheck, door.EdgeId, 1f));
+            Assert.IsTrue(boot.Recorder.Events.Any(e => e.Type == EventTypes.HandleCheck && (string)e.Data["edge"] == door.EdgeId),
+                          boot.Doors.LastRefusal);
+        }
+
         [UnityTest]
         public IEnumerator ContinuousSpray_RequiresAimAndExtinguishesBeforeRelease()
         {

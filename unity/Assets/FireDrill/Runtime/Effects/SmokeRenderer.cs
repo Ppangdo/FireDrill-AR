@@ -191,8 +191,8 @@ namespace FireDrill.Runtime
                 var strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 strip.name = "FloorLine_" + z.Id;
                 strip.transform.SetParent(transform, false);
-                strip.transform.position = (a + b) / 2f;
-                strip.transform.rotation = Quaternion.FromToRotation(Vector3.right, (b - a).normalized);
+                strip.transform.localPosition = (a + b) / 2f;
+                strip.transform.localRotation = Quaternion.FromToRotation(Vector3.right, (b - a).normalized);
                 strip.transform.localScale = new Vector3((b - a).magnitude, 0.005f, line.WidthM);
                 strip.GetComponent<Renderer>().sharedMaterial = mat;
                 Destroy(strip.GetComponent<Collider>());

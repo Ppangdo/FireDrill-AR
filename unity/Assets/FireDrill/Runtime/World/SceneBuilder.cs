@@ -12,16 +12,22 @@ namespace FireDrill.Runtime
     public static class SceneBuilder
     {
         private const float Eps = 1e-3f;
+        public const string OccluderShader = "FireDrillWorld/DepthOccluder";
 
-        public static BuildingView Build(ZoneGraph graph, RuntimeConfig.SceneSettings cfg, Transform parent = null, Font signFont = null)
+        /// <param name="doorGapSnapM">A doorway centre this far off a wall line of one of its own zones still cuts the gap
+        /// there, if the wall runs along the doorway's wall axis. 0 = exact (zone_graph.json). A registered floor map needs
+        /// it: the jamb midpoint lies inside the real wall, between the outlines of the two rooms.</param>
+        public static BuildingView Build(ZoneGraph graph, RuntimeConfig.SceneSettings cfg, Transform parent = null, Font signFont = null,
+                                         ScenePresentation presentation = ScenePresentation.Visible, float doorGapSnapM = 0f)
         {
             var root = new GameObject("Building_" + graph.Data.BuildingId);
             if (parent != null) root.transform.SetParent(parent, false);
             var view = root.AddComponent<BuildingView>();
-            var mats = new MaterialCache(cfg);
+            view.Presentation = presentation;
+            var mats = new MaterialCache(cfg, presentation);
 
             foreach (var zone in graph.Zones) BuildZone(view, zone, cfg, mats, signFont);
-            BuildWalls(view, graph, cfg, mats);
+            BuildWalls(view, graph, cfg, mats, doorGapSnapM);
             foreach (var edge in graph.Edges.Where(e => e.Type == EdgeType.Door)) BuildDoor(view, graph, edge, cfg, mats);
             foreach (var edge in graph.Edges)
             {
@@ -41,16 +47,16 @@ namespace FireDrill.Runtime
             var tris = Triangulate(pts);
 
             var floor = MeshObject("Floor", go.transform, FloorMesh(pts, tris, 0f, up: true),
-                                   mats.Get(cfg.Colors[ColorKey(zone.Type)]));
+                                   mats.Structure(cfg.Colors[ColorKey(zone.Type)]));
             floor.AddComponent<MeshCollider>();
             var ceiling = MeshObject("Ceiling", go.transform, FloorMesh(pts, tris, zone.CeilingH, up: false),
-                                     mats.Get(cfg.Colors["ceiling"]));
+                                     mats.Structure(cfg.Colors["ceiling"]));
             ceiling.AddComponent<MeshCollider>();
 
             var centroid = new Vector3(pts.Average(p => p.x), zone.CeilingH - 0.1f, pts.Average(p => p.y));
             var lightGo = new GameObject("Light");
             lightGo.transform.SetParent(go.transform, false);
-            lightGo.transform.position = centroid;
+            lightGo.transform.localPosition = centroid;
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Point;
             light.intensity = cfg.LightIntensity;
@@ -65,7 +71,7 @@ namespace FireDrill.Runtime
                 var prim = GameObject.CreatePrimitive(shape.Shape == "cylinder" ? PrimitiveType.Cylinder : PrimitiveType.Cube);
                 prim.name = obj.Id;
                 prim.transform.SetParent(go.transform, false);
-                prim.transform.position = ToWorld(obj.Pos);
+                prim.transform.localPosition = ToWorld(obj.Pos);
                 // Unity's cylinder primitive is 2 m tall: halve y so size_m is the real height.
                 prim.transform.localScale = new Vector3(shape.SizeM[0], shape.Shape == "cylinder" ? shape.SizeM[1] / 2f : shape.SizeM[1], shape.SizeM[2]);
                 prim.GetComponent<Renderer>().sharedMaterial = mats.Get(shape.Color);
@@ -87,7 +93,7 @@ namespace FireDrill.Runtime
             var stand = GameObject.CreatePrimitive(PrimitiveType.Cube);
             stand.name = "Stand_" + obj.Id;
             stand.transform.SetParent(parent, false);
-            stand.transform.position = new Vector3(obj.Pos.X, top / 2f, obj.Pos.Z);
+            stand.transform.localPosition = new Vector3(obj.Pos.X, top / 2f, obj.Pos.Z);
             stand.transform.localScale = new Vector3(shape.SizeM[0] + cfg.WallThicknessM, top,
                                                      shape.SizeM[2] + cfg.WallThicknessM);
             stand.GetComponent<Renderer>().sharedMaterial = mats.Get(cfg.Colors["door"]);
@@ -131,12 +137,13 @@ namespace FireDrill.Runtime
             public Vector2 Dir => (B - A).normalized;
         }
 
-        private static void BuildWalls(BuildingView view, ZoneGraph graph, RuntimeConfig.SceneSettings cfg, MaterialCache mats)
+        private static void BuildWalls(BuildingView view, ZoneGraph graph, RuntimeConfig.SceneSettings cfg, MaterialCache mats,
+                                       float doorGapSnapM)
         {
             var parent = new GameObject("Walls").transform;
             parent.SetParent(view.transform, false);
             var placed = new List<Seg>();
-            var wallMat = mats.Get(cfg.Colors["wall"]);
+            var wallMat = mats.Structure(cfg.Colors["wall"]);
 
             foreach (var zone in graph.Zones)
             {
@@ -157,7 +164,7 @@ namespace FireDrill.Runtime
                     var lintels = new List<(float a, float b)>();
                     foreach (var edge in graph.Edges)
                     {
-                        var gap = GapOn(seg, edge);
+                        var gap = GapOn(seg, zone.Id, edge, doorGapSnapM);
                         if (gap == null) continue;
                         keep = Subtract(keep, gap.Value);
                         if (edge.Type == EdgeType.Door && cfg.DoorTopM < seg.Height) lintels.Add(gap.Value);
@@ -183,12 +190,20 @@ namespace FireDrill.Runtime
             return hi - lo > Eps ? (lo, hi) : ((float, float)?)null;
         }
 
-        /// <summary>Gap an edge (door or opening) cuts into <paramref name="seg"/>, or null when not on it.</summary>
-        private static (float a, float b)? GapOn(Seg seg, Edge edge)
+        /// <summary>Gap an edge (door or opening) cuts into <paramref name="seg"/> (a wall of zone <paramref name="zoneId"/>),
+        /// or null when not on it. Off the wall line by more than Eps, only a wall of one of the edge's own zones that runs
+        /// along the edge's wall axis gets the gap, and only within <paramref name="snap"/>.</summary>
+        private static (float a, float b)? GapOn(Seg seg, string zoneId, Edge edge, float snap)
         {
             var c = new Vector2(edge.Center.X, edge.Center.Z);
             var d = seg.Dir;
-            if (Mathf.Abs(Cross(d, c - seg.A)) > Eps) return null;
+            float off = Mathf.Abs(Cross(d, c - seg.A));
+            if (off > Eps)
+            {
+                if (off > snap || (zoneId != edge.From && zoneId != edge.To)) return null;
+                bool alongX = Mathf.Abs(d.x) >= Mathf.Abs(d.y);
+                if (alongX != (edge.WallAxis == WallAxis.X)) return null;
+            }
             float t = Vector2.Dot(c - seg.A, d);
             if (t < -Eps || t > seg.Length + Eps) return null;
             float h = edge.Width / 2f;
@@ -216,10 +231,12 @@ namespace FireDrill.Runtime
             var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
             wall.name = "Wall";
             wall.transform.SetParent(parent, false);
-            wall.transform.position = new Vector3(mid.x, (y0 + y1) / 2f, mid.y);
-            wall.transform.rotation = Quaternion.FromToRotation(Vector3.right, new Vector3(d.x, 0, d.y));
+            wall.transform.localPosition = new Vector3(mid.x, (y0 + y1) / 2f, mid.y);
+            wall.transform.localRotation = Quaternion.FromToRotation(Vector3.right, new Vector3(d.x, 0, d.y));
             wall.transform.localScale = new Vector3(b - a, y1 - y0, thickness);
-            wall.GetComponent<Renderer>().sharedMaterial = mat;
+            var renderer = wall.GetComponent<Renderer>();
+            renderer.sharedMaterial = mat;
+            OccluderShadows(renderer);
             return wall;
         }
 
@@ -240,7 +257,7 @@ namespace FireDrill.Runtime
 
             var pivot = new GameObject("Door_" + edge.Id);
             pivot.transform.SetParent(view.transform, false);
-            pivot.transform.position = hinge;
+            pivot.transform.localPosition = hinge;
             var closed = Quaternion.FromToRotation(Vector3.right, latchDir);
             var open = Quaternion.FromToRotation(latchDir, normal) * closed;
 
@@ -255,13 +272,20 @@ namespace FireDrill.Runtime
             var knob = GameObject.CreatePrimitive(PrimitiveType.Cube);
             knob.name = "Handle";
             knob.transform.SetParent(pivot.transform, false);
-            pivot.transform.rotation = closed;
-            knob.transform.position = new Vector3(handle.x, edge.Handle?.Y ?? 1f, handle.z);
+            pivot.transform.localRotation = closed;
+            knob.transform.localPosition = Quaternion.Inverse(closed) * (new Vector3(handle.x, edge.Handle?.Y ?? 1f, handle.z) - hinge);
             knob.transform.localRotation = Quaternion.identity;
             // handle_size_m: x = length through the leaf (both sides), y/z = cross-section.
             knob.transform.localScale = new Vector3(cfg.HandleSizeM[1], cfg.HandleSizeM[2], cfg.HandleSizeM[0]);
             knob.GetComponent<Renderer>().sharedMaterial = mats.Get(cfg.Colors["handle"]);
             UnityEngine.Object.Destroy(knob.GetComponent<Collider>());
+
+            if (mats.Occluding)
+            {
+                // The real door is there: the leaf stays a collider (raycasts, NPCs) but draws nothing.
+                leaf.GetComponent<Renderer>().enabled = false;
+                knob.GetComponent<Renderer>().enabled = false;
+            }
 
             var door = pivot.AddComponent<DoorView>();
             door.Init(edge.Id, closed, open, cfg.DoorSwingS, leaf.GetComponent<Collider>(), knob.transform);
@@ -283,8 +307,8 @@ namespace FireDrill.Runtime
             var sign = GameObject.CreatePrimitive(PrimitiveType.Cube);
             sign.name = "ExitSign_" + edge.Id;
             sign.transform.SetParent(view.transform, false);
-            sign.transform.position = center + normal * (cfg.WallThicknessM / 2f + cfg.ExitSignSizeM[2] / 2f) + Vector3.up * cfg.ExitSignHeightM;
-            sign.transform.rotation = Quaternion.FromToRotation(Vector3.right, along);
+            sign.transform.localPosition = center + normal * (cfg.WallThicknessM / 2f + cfg.ExitSignSizeM[2] / 2f) + Vector3.up * cfg.ExitSignHeightM;
+            sign.transform.localRotation = Quaternion.FromToRotation(Vector3.right, along);
             sign.transform.localScale = new Vector3(cfg.ExitSignSizeM[0], cfg.ExitSignSizeM[1], cfg.ExitSignSizeM[2]);
             sign.GetComponent<Renderer>().sharedMaterial = mats.Get(cfg.Colors["exit_sign"], unlit: true);
             UnityEngine.Object.Destroy(sign.GetComponent<Collider>());
@@ -322,7 +346,7 @@ namespace FireDrill.Runtime
             DecorativeBox(name, parent, position, size, rotation, mats.Get("#18334D", unlit: true));
             var label = new GameObject(name + "_Label");
             label.transform.SetParent(parent, false);
-            label.transform.SetPositionAndRotation(position + normal * (size.z / 2f + Eps), rotation);
+            label.transform.SetLocalPositionAndRotation(position + normal * (size.z / 2f + Eps), rotation);
             var text = label.AddComponent<TextMesh>();
             text.text = caption;
             text.anchor = TextAnchor.MiddleCenter;
@@ -338,7 +362,7 @@ namespace FireDrill.Runtime
             var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = name;
             box.transform.SetParent(parent, false);
-            box.transform.SetPositionAndRotation(position, rotation);
+            box.transform.SetLocalPositionAndRotation(position, rotation);
             box.transform.localScale = size;
             box.GetComponent<Renderer>().sharedMaterial = material;
             box.GetComponent<Collider>().enabled = false;
@@ -355,6 +379,14 @@ namespace FireDrill.Runtime
             text.GetComponent<MeshRenderer>().sharedMaterial = material;
         }
 
+        /// <summary>Depth-only structure neither casts nor receives shadows (the real wall is in the camera image).</summary>
+        private static void OccluderShadows(Renderer renderer)
+        {
+            if (!MaterialCache.IsOccluder(renderer.sharedMaterial)) return;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
         // ---- meshes ----------------------------------------------------------
 
         private static GameObject MeshObject(string name, Transform parent, Mesh mesh, Material mat)
@@ -362,7 +394,9 @@ namespace FireDrill.Runtime
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = mat;
+            OccluderShadows(renderer);
             return go;
         }
 
@@ -431,15 +465,28 @@ namespace FireDrill.Runtime
 
         private sealed class MaterialCache
         {
+            private const string OccluderName = "depth_occluder";
             private readonly Dictionary<string, Material> _mats = new Dictionary<string, Material>();
             private readonly Shader _lit, _unlit;
+            private readonly Material _occluder;
 
-            public MaterialCache(RuntimeConfig.SceneSettings cfg)
+            public MaterialCache(RuntimeConfig.SceneSettings cfg, ScenePresentation presentation)
             {
                 _lit = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard")
                        ?? Shader.Find("Hidden/InternalErrorShader");
                 _unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Color") ?? _lit;
+                if (presentation != ScenePresentation.DepthOccluder) return;
+                var shader = Resources.Load<Shader>(OccluderShader);
+                if (shader == null) throw new InvalidOperationException("missing shader Resources/" + OccluderShader);
+                _occluder = new Material(shader) { name = OccluderName };
             }
+
+            public bool Occluding => _occluder != null;
+
+            public static bool IsOccluder(Material m) => m != null && m.name == OccluderName;
+
+            /// <summary>Floors, ceilings and walls: the configured colour on PC, depth only on mobile.</summary>
+            public Material Structure(string hex) => _occluder != null ? _occluder : Get(hex);
 
             public Material Get(string hex, bool unlit = false)
             {
@@ -451,5 +498,15 @@ namespace FireDrill.Runtime
                 return _mats[key] = m;
             }
         }
+    }
+
+    /// <summary>How SceneBuilder draws the building structure (모바일 명세 6장).</summary>
+    public enum ScenePresentation
+    {
+        /// <summary>PC: coloured, lit floors, ceilings, walls and door leaves.</summary>
+        Visible,
+        /// <summary>Phone AR: floors, ceilings and walls write depth only, so the camera image shows through and
+        /// hides virtual fire, smoke and NPCs behind real walls. Door leaves draw nothing; doorways stay open.</summary>
+        DepthOccluder,
     }
 }
