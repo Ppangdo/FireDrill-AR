@@ -5,7 +5,6 @@ apply from: '../shared/common.gradle'
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
-    implementation 'com.google.mediapipe:tasks-vision:0.10.26'
 **DEPS**}
 
 android {

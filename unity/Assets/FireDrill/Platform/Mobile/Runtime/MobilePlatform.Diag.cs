@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using FireDrill.Core;
-using FireDrill.Core.Hands;
+using FireDrill.Platform.Mobile.Display;
 using FireDrill.Runtime;
 using UnityEngine;
 
@@ -22,7 +22,7 @@ namespace FireDrill.Platform.Mobile
     {
         private DiagLog _diag;
         private WalkMeter _walk;
-        private double _nextSample, _nextHandSample;
+        private double _nextSample;
         private bool _diagTracking;
         private string _lossWhy = "";
         private bool _flowHooked;
@@ -84,6 +84,7 @@ namespace FireDrill.Platform.Mobile
                 if (e.Type == EdgeType.Door) doors++;
                 if (e.Handle.HasValue) handles++;
             }
+            var density = ScreenDensity.Current;
             _diag.Write("session", new
             {
                 AppVersion = Application.version,
@@ -95,6 +96,11 @@ namespace FireDrill.Platform.Mobile
                 Doors = doors,
                 Handles = handles,
                 SampleIntervalS = cfg.SampleIntervalS,
+                // Lens density (L4 5.5): Unity's Screen.dpi, Android xdpi and the value the lens layout uses.
+                ScreenDpi = R(density.UnityDpi),
+                Xdpi = R(density.Xdpi),
+                LensDpi = R(density.LensDpi),
+                DpiSource = density.Source,
             });
             Debug.Log($"[FireDrill] diagnostic log {DiagPath}" + (_walkCheck ? " (walk check)" : ""));
         }
@@ -107,7 +113,10 @@ namespace FireDrill.Platform.Mobile
             if (tracking != _diagTracking)
             {
                 _diagTracking = tracking;
-                Diag?.Write("track", new { Tracking = tracking, Reason = tracking ? "tracking" : _lossWhy });
+                // aligned: the map still sits on the floor; regain_jump_m: camera moved during the loss (L4 4.6).
+                Diag?.Write("track", new { Tracking = tracking, Reason = tracking ? "tracking" : _lossWhy,
+                                           Aligned = _space.Aligned, RegainJumpM = tracking ? _regainJumpM : null });
+                _regainJumpM = null;
             }
             if (tracking)
             {
@@ -200,6 +209,15 @@ namespace FireDrill.Platform.Mobile
             Log();
         }
 
+        private float? _regainJumpM;
+
+        /// <summary>Tracking came back <paramref name="jumpM"/> from where it was lost; the next track line carries it.</summary>
+        private void DiagRegain(float jumpM, bool kept)
+        {
+            _regainJumpM = float.IsNaN(jumpM) ? (float?)null : jumpM;
+            if (!kept) Diag?.Write("reject", new { Alignment = _alignment, How = $"regain jump {jumpM:0.00} m" });
+        }
+
         private void DiagLoss(string why)
         {
             _lossWhy = why;
@@ -226,6 +244,10 @@ namespace FireDrill.Platform.Mobile
 
         private void DiagWear(WearStep step) => Diag?.Write("wear", new { Step = FireDrillJson.EnumName(step) });
 
+        /// <summary>This wearer's lens separation: start (case value), end, time taken (L4 5.4).</summary>
+        private void DiagLensFit(float startMm, float endMm, double tookS) =>
+            Diag?.Write("lens_fit", new { StartMm = R(startMm), EndMm = R(endMm), TookS = R(tookS) });
+
         /// <summary>Walk check: record this point (4.6: right after the alignment, at the corridor end, back at the start).</summary>
         public bool Mark()
         {
@@ -239,42 +261,6 @@ namespace FireDrill.Platform.Mobile
             Diag?.Write("mark", data);
             Debug.Log($"[FireDrill] walk check mark {_marks}: walked {WalkedM:0.0} m, {WalkedM - _confirmWalkedM:0.0} m since the confirmed alignment #{_alignment}");
             return true;
-        }
-
-        /// <summary>From the hand module on every observation in training: one "hand" sample per
-        /// diag.hand_sample_interval_s while a hand is seen, and every action.</summary>
-        public void DiagHand(HandFrame frame, HandInteraction gestures, HandContext ctx, HandAction? action)
-        {
-            if (Diag == null) return;
-            if (action.HasValue)
-            {
-                var a = action.Value;
-                Diag.Write("hand_action", new { Kind = FireDrillJson.EnumName(a.Kind), a.Target, HoldS = R(a.HoldS) });
-            }
-            if (!frame.Found || frame.Landmarks == null || frame.Landmarks.Length < 21 || Now < _nextHandSample) return;
-            _nextHandSample = Now + Mathf.Max(0.05f, _cfg.Diag.HandSampleIntervalS);
-            string nearest = null;
-            float? nearestM = null;
-            if (frame.Palm.HasValue && ctx.Targets != null)
-                foreach (var t in ctx.Targets)
-                {
-                    float d = Vec3.Distance(t.Pos, frame.Palm.Value);
-                    if (nearestM == null || d < nearestM) { nearestM = d; nearest = t.Id; }
-                }
-            var cfg = _input.HandInteraction;
-            Diag.Write("hand", new
-            {
-                Ratios = HandInteraction.FingerRatios(frame.Landmarks),
-                Curled = HandInteraction.CurledFingers(frame.Landmarks, cfg.GrabCurlRatio),
-                Span = R(HandInteraction.Span(frame.Landmarks, frame.Aspect)),
-                Palm = frame.Palm.HasValue ? R(frame.Palm.Value) : (Vec3?)null,
-                Nearest = nearest,
-                NearestM = nearestM.HasValue ? R(nearestM.Value) : (float?)null,
-                gestures.Grabbing,
-                gestures.AtFace,
-                gestures.Spraying,
-                Held = ctx.HandKind.HasValue ? FireDrillJson.EnumName(ctx.HandKind.Value) : null,
-            });
         }
 
         // ---- walk check prompts --------------------------------------------------------------------------------

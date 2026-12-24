@@ -1,20 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "mobile_input.schema.json",
-  "title": "Phone wearable input: handle check, gaze dwell, volume-key abort (SPEC_MOBILE 5.3, 6, 9.2)",
+  "title": "Phone wearable input: gaze dwell, volume-key abort (v2 L4 4.3; no camera hand input)",
   "type": "object",
   "required": [
     "schema_version",
-    "handle_check_radius_m",
-    "handle_hold_s",
     "gaze_dwell_s",
     "abort_hold_s",
     "abort_by",
     "capture_volume_keys",
     "observation_max_gap_s",
-    "hand_max_age_s",
-    "hand_ui_distance_m",
-    "hand_interaction",
     "choice_ui"
   ],
   "additionalProperties": false,
@@ -23,29 +18,11 @@
   },
   "properties": {
     "schema_version": { "const": 1 },
-    "handle_check_radius_m": { "$ref": "#/$defs/pos", "description": "Back of the hand within this distance of the registered handle (decided 11/24: 0.15)." },
-    "handle_hold_s": { "$ref": "#/$defs/pos", "description": "Handle check hold, measured on observation timestamps (0.5)." },
     "gaze_dwell_s": { "$ref": "#/$defs/pos", "description": "Dialogue choice selected after the screen centre stays on it this long (1.5)." },
     "abort_hold_s": { "$ref": "#/$defs/pos", "description": "Either volume key held this long aborts the run." },
     "abort_by": { "type": "string", "minLength": 1, "description": "ABORT event data.by for the volume-key stop." },
     "capture_volume_keys": { "type": "boolean", "description": "Consume volume key events so the system volume does not change." },
-    "observation_max_gap_s": { "$ref": "#/$defs/pos", "description": "A gap between observations longer than this cancels a running hold." },
-    "hand_max_age_s": { "$ref": "#/$defs/pos", "description": "Hand pointer results older than this (relative to the newest gaze observation) are ignored." },
-    "hand_ui_distance_m": { "$ref": "#/$defs/pos", "description": "Virtual UI plane distance in front of the camera for the hand pointing ray." },
-    "hand_interaction": {
-      "type": "object",
-      "description": "Worn hand gestures (SPEC_MOBILE 6, 6.4): grab near an object, towel hand at the face, extinguisher squeeze.",
-      "required": ["grab_curl_ratio", "release_curl_ratio", "min_curled_fingers", "grab_radius_m", "near_face_span", "towel_hold_s"],
-      "additionalProperties": false,
-      "properties": {
-        "grab_curl_ratio": { "$ref": "#/$defs/pos", "description": "A finger is curled when (tip to wrist) / (knuckle to wrist) in the image is below this." },
-        "release_curl_ratio": { "$ref": "#/$defs/pos", "description": "A grab ends when fewer than min_curled_fingers stay below this ratio (hysteresis, >= grab_curl_ratio)." },
-        "min_curled_fingers": { "type": "integer", "minimum": 1, "maximum": 4, "description": "Curled fingers (index..pinky) that make a grab." },
-        "grab_radius_m": { "$ref": "#/$defs/pos", "description": "A grab acts on the nearest object whose position is this close to the palm (building coordinates)." },
-        "near_face_span": { "$ref": "#/$defs/pos", "description": "Wrist to middle knuckle length as a share of the camera image width at which the hand counts as at the face." },
-        "towel_hold_s": { "$ref": "#/$defs/pos", "description": "The towel hand stays at (or away from) the face this long to put the towel on (or take it off)." }
-      }
-    },
+    "observation_max_gap_s": { "$ref": "#/$defs/pos", "description": "A gap between gaze observations longer than this cancels a running dwell." },
     "choice_ui": {
       "type": "object",
       "required": ["gaze_dot_px", "fill_height_px", "fill_color"],

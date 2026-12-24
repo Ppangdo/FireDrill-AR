@@ -47,8 +47,10 @@ namespace FireDrill.Core
     public sealed class FloorAnchors
     {
         [JsonProperty(Required = Required.Always)] public float BaselineM { get; set; }
-        [JsonProperty(Required = Required.Always)] public FloorAnchor A { get; set; } = new FloorAnchor();
-        [JsonProperty(Required = Required.Always)] public FloorAnchor B { get; set; } = new FloorAnchor();
+        // Upper-case keys as in floor_map.schema.json; the snake_case naming would write "a"/"b" (12/08 mismatch).
+        // Reading stays case-insensitive (Newtonsoft falls back to an ignore-case match), so old "a"/"b" files load.
+        [JsonProperty("A", Required = Required.Always)] public FloorAnchor A { get; set; } = new FloorAnchor();
+        [JsonProperty("B", Required = Required.Always)] public FloorAnchor B { get; set; } = new FloorAnchor();
     }
 
     public sealed class FloorAnchor

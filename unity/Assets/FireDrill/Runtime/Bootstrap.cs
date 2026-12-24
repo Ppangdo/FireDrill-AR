@@ -353,7 +353,7 @@ namespace FireDrill.Runtime
         {
             if (Flow == null) return;
             if (Platform.Space is TrackedBuildingSpace tracked)
-                Flow.SetSpaceTracking(tracked.Tracking, tracked.Ready);
+                Flow.SetSpaceTracking(tracked.Tracking, tracked.Aligned); // short losses keep the alignment (I13)
             Server.Update(Time.unscaledDeltaTime);
             if (_bootReady && Flow.State == FlowState.Boot) Flow.BootDone();
             else if (_autoBegin) { _autoBegin = false; Begin(BootstrapOptions.ParticipantCode); }

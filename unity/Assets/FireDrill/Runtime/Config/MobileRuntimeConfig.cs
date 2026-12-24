@@ -28,6 +28,38 @@ namespace FireDrill.Runtime
         public WearableSettings Wearable { get; set; }
         /// <summary>Diagnostic log (SPEC_MOBILE 8) and the walk accuracy check (4.6). Null or disabled: no log file.</summary>
         public DiagSettings Diag { get; set; }
+        /// <summary>Tracking loss (L4 4.6, D7). Null: alignment survives any regain.</summary>
+        public TrackingSettings Tracking { get; set; }
+
+        /// <summary>Per-wearer lens separation after putting on the case (L4 4.2 step 8). Null: no LensFit step.</summary>
+        public LensFitSettings LensFit { get; set; }
+
+        /// <summary>End and alignment-lost screens (L4 4.4). Null: 3 s.</summary>
+        public EndSettings End { get; set; }
+
+        public sealed class EndSettings
+        {
+            /// <summary>A touch (or, on the end screen, a short volume +) leaves only after this long, so pushing the
+            /// phone into or out of the case does not leave by accident.</summary>
+            public float TouchUnlockS { get; set; }
+        }
+
+        public sealed class LensFitSettings
+        {
+            /// <summary>One short volume press changes lens_separation_mm by this much.</summary>
+            public float StepMm { get; set; }
+            public float MinMm { get; set; }
+            public float MaxMm { get; set; }
+            /// <summary>Volume + held this long = "looks single", next step. Longer than wearable.confirm_press_max_s.</summary>
+            public float DoneHoldS { get; set; }
+        }
+
+        public sealed class TrackingSettings
+        {
+            /// <summary>When tracking comes back and the camera is this far (horizontal, m) from where it was lost, the
+            /// map no longer sits on the floor: the alignment is dropped and A/B are tapped again.</summary>
+            public float MaxRegainJumpM { get; set; }
+        }
 
         public sealed class DiagSettings
         {
@@ -35,9 +67,6 @@ namespace FireDrill.Runtime
             public bool Enabled { get; set; }
             /// <summary>One walking sample (pose, tracking, alignment, walked distance) this often (s).</summary>
             public float SampleIntervalS { get; set; }
-            /// <summary>One hand sample (finger ratios, hand size, palm distance to the nearest object) this often while a
-            /// hand is seen during training (s), to tune mobile_input.hand_interaction on the phone.</summary>
-            public float HandSampleIntervalS { get; set; }
             /// <summary>Head sway smaller than this is not walked distance (m). Jumps use door_crossing max_step_m /
             /// max_speed_mps.</summary>
             public float WalkMinStepM { get; set; }

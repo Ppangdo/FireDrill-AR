@@ -51,7 +51,7 @@ namespace FireDrill.Platform.Mobile.Display
             _abort.Init(_hub, inputCfg);
             _abort.LongPressed += () => _aborted = true;
             _calibration = gameObject.AddComponent<LensCalibration>();
-            _calibration.Init(_lens, _hub, _abort);
+            _calibration.Init(_lens, _hub);
 
             var uiGo = new GameObject("UiRoot (test)");
             _doc = UiPanel.Create(uiGo, rt.Ui, "UiRoot", 5, out _);

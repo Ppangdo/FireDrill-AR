@@ -16,10 +16,10 @@ namespace FireDrill.Platform.Mobile
     /// <see cref="TrackedBuildingSpace"/>; head = tracked camera − mount offset; walking through a registered door
     /// width → ToggleDoor; a long volume-key press aborts. The instructor aligns A/B by touch with the phone in hand;
     /// with mobile_runtime.wearable.enabled the phone then goes into the head case and the wearing checks run without
-    /// touch (MobilePlatform.Wearable.cs: lens view, standing height, door check, briefing, gaze choices). Handheld
-    /// view (instructor, or wearable off): touching a virtual object grabs or uses it, on-screen buttons toggle the
-    /// towel, drop and abort, holding the screen sprays a held extinguisher. The hand module (Assembly-CSharp) raises
-    /// handle checks through <see cref="Raise"/>.</summary>
+    /// touch (MobilePlatform.Wearable.cs: lens view, standing height, door check, briefing, gaze choices, volume +
+    /// held = spray). Handheld view (instructor, or wearable off): touching a virtual object grabs or uses it, on-screen
+    /// buttons toggle the towel, drop and abort, holding the screen sprays a held extinguisher. No camera hand input
+    /// (v2 L4 6): objects are used with IoT buttons; the spray aims at the screen centre.</summary>
     public sealed partial class MobilePlatform : MonoBehaviour, IPlatform, IPlayerRig, IInteractionSource,
                                          IPlatformCalibration, IDoorStateConsumer, IContinuousSprayInput
     {
@@ -57,6 +57,8 @@ namespace FireDrill.Platform.Mobile
         private bool _awaitConfirm;       // A/B accepted, the instructor still has to confirm a door outline
         private Vector3 _worldA;
         private string _feedback = "";
+        private bool _lost;               // tracking stopped after it had been seen; the next tracked frame is a regain
+        private string _lostShown = "";   // why, in words for the screen
 
         // handheld touch state
         private string _touchTarget;
@@ -98,16 +100,17 @@ namespace FireDrill.Platform.Mobile
 
         public event Action<Intent> IntentRaised;
         public string FocusedTargetId { get; set; }
-        /// <summary>Screen held (handheld) or, worn, the hand squeezing the extinguisher (MobilePlatform.Hands.cs).</summary>
-        public bool SprayHeld => _touchSpray || HandSprayHeld;
+        /// <summary>Screen held (handheld) or, worn, volume + held (I13 IContinuousSprayInput; Bootstrap sprays only
+        /// while an extinguisher is in hand, aimed at the screen centre).</summary>
+        public bool SprayHeld => _touchSpray || KeySprayHeld;
 
-        /// <summary>Intents from the hand, touch or volume-key modules. Dropped while input is disabled (paused).</summary>
+        /// <summary>Intents from the touch or volume-key modules. Dropped while input is disabled (paused).</summary>
         public void Raise(Intent intent)
         {
             if (intent.Kind == IntentKind.Abort || InputEnabled) IntentRaised?.Invoke(intent);
         }
 
-        /// <summary>A dialogue choice made by gaze, hand or touch (0-based).</summary>
+        /// <summary>A dialogue choice made by gaze, volume key or touch (0-based).</summary>
         public void Choose(int index) => ChoiceKey?.Invoke(index);
 
         // ---- IPlatformCalibration / IDoorStateConsumer ----------------------
@@ -139,7 +142,7 @@ namespace FireDrill.Platform.Mobile
             _map = ctx.Map;
             ConfigDirectory = ctx.Config.Directory;
             _input = MobileConfigFiles.LoadInput(ctx.Config.Directory);
-            _space = new TrackedBuildingSpace(_building);
+            _space = new TrackedBuildingSpace(_building, _cfg.Tracking?.MaxRegainJumpM ?? float.PositiveInfinity);
             _doors = new DoorCrossingDetector(_map.Graph, _cfg.DoorCrossing);
             _standing = new StandingHeightMeter(_cfg.Rig.StandingAverageS, _cfg.Rig.DefaultStandingM);
             if (!_map.TryGetAnchors(out _, out _))
@@ -247,13 +250,14 @@ namespace FireDrill.Platform.Mobile
             _outlines.SetActive(false);
         }
 
-        /// <summary>Either volume key held for abort_hold_s aborts (모바일 명세 5.3), in every state.</summary>
+        /// <summary>Volume − held abort_hold_s opens the abort confirmation, in every state (L4 4.4,
+        /// MobilePlatform.Abort.cs).</summary>
         private void BuildVolumeAbort()
         {
             _hub = VolumeKeyHub.Get(_input.CaptureVolumeKeys);
             _abort = gameObject.AddComponent<VolumeAbort>();
             _abort.Init(_hub, _input);
-            _abort.LongPressed += () => Raise(new Intent(IntentKind.Abort));
+            _abort.LongPressed += OnAbortHold;
         }
 
         private void OnFrame(ARCameraFrameEventArgs args)
@@ -291,12 +295,13 @@ namespace FireDrill.Platform.Mobile
         private void Update()
         {
             _touchSpray = false;
+            UpdateEnd();
             UpdateCaseTouch();
             UpdateWearUi();
             if (_cfg.Handheld.TouchControls && !Wearing) UpdateAbortButton();
             if (!SessionTracking)
             {
-                if (_space.Tracking || _awaitConfirm || _placed)
+                if (_space.Tracking)
                     LoseTracking("tracking lost: " + ARSession.notTrackingReason, TrackingLossLabel(ARSession.notTrackingReason));
                 else DiagLoss(_appPaused ? "app paused" : "not tracking: " + ARSession.notTrackingReason);
                 DiagTick(null);
@@ -305,7 +310,9 @@ namespace FireDrill.Platform.Mobile
             var t = _camera.transform;
             long ns = _frameNs ?? (long)(Time.realtimeSinceStartupAsDouble * 1e9);
             var world = PoseProbe?.Invoke() ?? new Pose(t.position, t.rotation);
+            bool regaining = !_space.Tracking && _lost, wasAligned = _space.Aligned;
             _space.Observe(ns, world);
+            if (regaining && _space.Tracking) Regained(wasAligned);
             DiagTick(world);
             if (Wearing) UpdateWearing(world);
 
@@ -340,17 +347,46 @@ namespace FireDrill.Platform.Mobile
         /// <param name="shown">The same reason in words for the screen.</param>
         private void LoseTracking(string why, string shown)
         {
-            if (_space.Tracking || _space.Ready || _awaitConfirm) Debug.Log("[FireDrill] mobile " + why + " → realign A/B");
+            // L4 4.6 (D7, I13): only tracking stops. The alignment, the A/B step and the wearing step stay; the
+            // trainee stands still ("멈추세요") until tracking returns. Regained() decides whether the map still fits.
+            if (_space.Tracking) Debug.Log("[FireDrill] mobile " + why + ": stop and wait (alignment kept)");
             DiagLoss(why);
             _space.LoseTracking();
+            _lost = true;
+            _lostShown = shown;
             _doors.Reset();
+            ResetTouch();
+        }
+
+        /// <summary>First tracked frame after a loss. The camera came back within tracking.max_regain_jump_m of where it
+        /// was lost: everything goes on. Farther: the map no longer sits on the floor, A/B again.</summary>
+        private void Regained(bool wasAligned)
+        {
+            _lost = false;
+            float jump = _space.LastRegainJumpM;
+            bool placing = _placed || _awaitConfirm || _step == 1; // A/B in progress: the tapped world points moved too
+            bool broken = (wasAligned && !_space.Aligned) || (placing && jump > _space.MaxRegainJumpM);
+            DiagRegain(jump, !broken);
+            if (!broken)
+            {
+                Debug.Log($"[FireDrill] mobile tracking back, moved {jump:0.00} m: alignment kept");
+                return;
+            }
+            Debug.Log($"[FireDrill] mobile tracking back {jump:0.00} m away (> {_space.MaxRegainJumpM:0.00} m) → realign A/B");
+            AlignmentLost($"위치 추적을 잃었다가 {jump:0.0} m 떨어진 곳에서 다시 잡혔습니다 ({_lostShown}). A부터 다시 짚으세요.");
+        }
+
+        /// <summary>The map is off the real floor: drop the alignment and go back to tapping A/B.</summary>
+        private void AlignmentLost(string feedback)
+        {
+            _space.InvalidateAlignment();
             _step = 0;
             _awaitConfirm = false;
             _placed = false;
             if (Wearing) WearStep = WearStep.Off; // the trainee stops; the instructor takes the phone out and realigns
             if (_outlines != null) _outlines.SetActive(false);
             ResetTouch();
-            _feedback = $"위치 추적을 잃었습니다 ({shown}). A부터 다시 짚으세요.";
+            _feedback = feedback;
         }
 
         // ---- two-point alignment by touch (handheld, before training) ----------------------------
@@ -398,6 +434,7 @@ namespace FireDrill.Platform.Mobile
                 DiagAlign(false, check.Ok ? "not_tracking" : FireDrillJson.EnumName(check.Status), worldA, worldB, check.BaselineM, Vec2.Distance(a, b));
                 return false;
             }
+            _space.InvalidateAlignment(); // a new placement needs its own door check
             var root = RootAlignment.Solve(worldA, worldB, a, b);
             _building.transform.SetPositionAndRotation(root.position, root.rotation);
             _alignment++;
@@ -431,6 +468,7 @@ namespace FireDrill.Platform.Mobile
         {
             _awaitConfirm = false;
             _outlines.SetActive(false);
+            _space.InvalidateAlignment();
             _step = 0;
             _feedback = "문틀 윤곽이 맞지 않았습니다. A와 B를 다시 짚으세요.";
             DiagReject("door outline did not match (handheld)");
@@ -544,7 +582,8 @@ namespace FireDrill.Platform.Mobile
             }
             else if (!_space.Ready)
             {
-                string prompt = !SessionTracking ? "위치를 잡는 중… 폰을 천천히 움직이세요"
+                string prompt = _space.Aligned ? "위치를 다시 찾는 중… 제자리에서 폰을 천천히 움직이세요 (정렬은 그대로)"
+                              : !SessionTracking ? "위치를 잡는 중… 폰을 천천히 움직이세요"
                               : _step == 0 ? "정렬: 바닥 모서리 A에 + 를 맞추고 화면을 누르세요"
                               : "정렬: 바닥 모서리 B에 + 를 맞추고 화면을 누르세요" + BaselineHint();
                 GUI.Box(new Rect(10, 10, w - 20, 80), prompt + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
@@ -553,7 +592,7 @@ namespace FireDrill.Platform.Mobile
             if (_walkCheck) DrawWalkCheck(w);
             if (_cfg.Handheld.TouchControls) DrawHandheldButtons();
             GUI.matrix = matrix;
-            if (!_space.Ready && !_awaitConfirm && !_placed && SessionTracking)
+            if (!_space.Aligned && !_awaitConfirm && !_placed && SessionTracking)
             {
                 // Crosshair: A and B are captured here.
                 float cx = Screen.width / 2f, cy = Screen.height / 2f, arm = 24f * scale, thick = 2f * scale;

@@ -2,15 +2,14 @@ using System;
 using FireDrill.Core;
 using FireDrill.Platform.Mobile.Input;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace FireDrill.Platform.Mobile.Display
 {
     /// <summary>Field tuning of mobile_lens.json while the case model is unknown (SPEC_MOBILE 5.1). Volume keys (worn):
-    /// short up/down = +/- one step of the current value, hold up = next value, hold down = save and leave. Touch
-    /// (instructor, handheld): left third -, right third +, centre top = next value, centre bottom = save and leave.
-    /// Saving writes persistentDataPath/mobile_lens.json, which MobileConfigFiles.LoadLens prefers next time.
-    /// The volume-key abort is suspended while calibrating (calibration happens before a run).</summary>
+    /// short up/down = +/- one step of the current value, hold up = next value, and after the last value hold up = save
+    /// and leave (L4 4.3). Hold down is the abort confirmation (MobilePlatform), which leaves without saving. No touch:
+    /// the lens view is on, so the phone may be in the case. Saving writes persistentDataPath/mobile_lens.json, which
+    /// MobileConfigFiles.LoadLens prefers next time.</summary>
     public sealed class LensCalibration : MonoBehaviour
     {
         public static readonly string[] Names =
@@ -21,7 +20,6 @@ namespace FireDrill.Platform.Mobile.Display
 
         private LensCompositor _lens;
         private VolumeKeyHub _hub;
-        private VolumeAbort _abort;
         private LongPressDetector _up, _down;
         private MobileLensConfig _work;
         private GUIStyle _style;
@@ -31,11 +29,13 @@ namespace FireDrill.Platform.Mobile.Display
         public string Status { get; private set; } = "";
         public event Action<string> Saved;
 
-        public void Init(LensCompositor lens, VolumeKeyHub hub, VolumeAbort abort)
+        /// <summary>The abort confirmation is up: keys belong to it.</summary>
+        public Func<bool> KeysBlocked { get; set; }
+
+        public void Init(LensCompositor lens, VolumeKeyHub hub)
         {
             _lens = lens;
             _hub = hub;
-            _abort = abort;
             float hold = lens.Config.Calibration.LongPressS;
             _up = new LongPressDetector(hold);
             _down = new LongPressDetector(hold);
@@ -55,7 +55,6 @@ namespace FireDrill.Platform.Mobile.Display
             _up.Cancel();
             _down.Cancel();
             _lens.Grid = true;
-            if (_abort != null) _abort.Suspended = true;
             Status = "";
             Debug.Log("[Mobile] lens calibration begin");
         }
@@ -65,8 +64,7 @@ namespace FireDrill.Platform.Mobile.Display
             if (!Active) return;
             Active = false;
             _lens.Grid = false;
-            if (_abort != null) _abort.Suspended = false;
-            if (!save) return;
+            if (!save) { Debug.Log("[Mobile] lens calibration left without saving"); return; }
             var path = MobileConfigFiles.SaveOverride(MobileConfigFiles.LensFile, _work);
             Status = "saved " + path;
             Debug.Log("[Mobile] lens calibration " + Status + "\n" + FireDrillJson.Serialize(_work));
@@ -116,6 +114,7 @@ namespace FireDrill.Platform.Mobile.Display
         private void OnKey(VolumeKeyEvent e)
         {
             if (!Active) return;
+            if (KeysBlocked != null && KeysBlocked()) { _up.Cancel(); _down.Cancel(); return; }
             bool up = e.Key == VolumeKey.Up;
             var d = up ? _up : _down;
             if (e.Pressed) { d.Press(e.TimeMs); return; }
@@ -129,26 +128,15 @@ namespace FireDrill.Platform.Mobile.Display
         {
             if (!Active) return;
             if (_up.Update(nowMs)) Long(true);
-            if (_down.Update(nowMs)) Long(false);
         }
 
+        /// <summary>Hold up: next value; after the last value, save and leave. Hold down: nothing here (the abort
+        /// confirmation answers it).</summary>
         private void Long(bool up)
         {
-            if (up) Next();
-            else End(true);
-        }
-
-        private void Update()
-        {
-            if (!Active) return;
-            var touch = Touchscreen.current?.primaryTouch;
-            if (touch == null || !touch.press.wasPressedThisFrame) return;
-            var p = touch.position.ReadValue();
-            float w = Screen.width, h = Screen.height;
-            if (p.x < w / 3f) Nudge(-1);
-            else if (p.x > w * 2f / 3f) Nudge(1);
-            else if (p.y > h / 2f) Next();
-            else End(true);
+            if (!up) return;
+            if (Index == Names.Length - 1) End(true);
+            else Next();
         }
 
         private void OnGUI()
@@ -157,7 +145,7 @@ namespace FireDrill.Platform.Mobile.Display
             _style ??= new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleCenter, wordWrap = true };
             _style.fontSize = Mathf.Max(12, Screen.height / 30);
             _style.normal.textColor = Color.yellow;
-            string text = $"{Labels[Index]} = {Value(Index):0.###}\n볼륨 +/− 조정 · 볼륨 + 길게: 다음 값 · 볼륨 − 길게: 저장";
+            string text = $"{Labels[Index]} = {Value(Index):0.###}\n볼륨 +/− 조정 · 볼륨 + 길게: " + (Index == Names.Length - 1 ? "저장" : "다음 값") + " · 볼륨 − 길게: 멈춤(저장 안 함)";
             var l = _lens.Layout;
             float boxW = Mathf.Max(1, l.SplitX * 0.9f), boxH = Screen.height / 4f;
             foreach (float cx in new[] { l.LeftX, l.RightX }) // GUI y grows downwards

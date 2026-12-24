@@ -136,64 +136,50 @@ namespace FireDrill.Tests.Mobile
             Assert.IsFalse(e.Pressed);
         }
 
-        // ---- ChoiceSelector (gaze + hand) --------------------------------------
+        // ---- ChoiceSelector (gaze dwell + short volume +) ----------------------------
 
         [Test]
-        public void Gaze_selects_after_dwell_without_hand()
+        public void Gaze_selects_after_dwell()
         {
-            var s = new ChoiceSelector(1.5, 0.25, 0.2);
+            var s = new ChoiceSelector(1.5, 0.25);
             int pick = -1;
-            for (long ms = 0; ms <= 1500 && pick < 0; ms += 50)
-                pick = s.Update(1, ms * Ms, false, -1, false, 0);
+            long at = 0;
+            for (long ms = 0; ms <= 1500 && pick < 0; ms += 50) { pick = s.Update(1, ms * Ms); at = ms; }
             Assert.AreEqual(1, pick);
+            Assert.AreEqual(1500, at);
             Assert.AreEqual(ChoiceSource.Gaze, s.LastSource);
         }
 
         [Test]
-        public void Hand_press_selects_immediately_and_needs_release()
+        public void Volume_up_picks_the_gazed_choice_at_once()
         {
-            var s = new ChoiceSelector(1.5, 0.25, 0.2);
-            Assert.AreEqual(-1, s.Update(0, 0, true, 2, false, 0));
-            Assert.AreEqual(2, s.Update(0, 50 * Ms, true, 2, true, 40 * Ms));
-            Assert.AreEqual(ChoiceSource.Hand, s.LastSource);
-            Assert.AreEqual(-1, s.Update(0, 100 * Ms, true, 2, true, 90 * Ms), "held press does not repeat");
-            Assert.AreEqual(-1, s.Update(0, 150 * Ms, true, 2, false, 140 * Ms));
-            Assert.AreEqual(1, s.Update(0, 200 * Ms, true, 1, true, 190 * Ms));
+            var s = new ChoiceSelector(1.5, 0.25);
+            Assert.AreEqual(-1, s.Update(2, 0));
+            s.KeyPressed();
+            Assert.AreEqual(2, s.Update(2, 50 * Ms));
+            Assert.AreEqual(ChoiceSource.Key, s.LastSource);
+            Assert.AreEqual(-1, s.Update(2, 100 * Ms), "one press, one pick");
+            Assert.AreEqual(0, s.GazeProgress, 1e-9, "the dwell restarts after a pick");
         }
 
         [Test]
-        public void Stale_or_reordered_hand_results_are_ignored()
+        public void Volume_up_without_a_gazed_choice_does_nothing_and_is_not_kept()
         {
-            var s = new ChoiceSelector(1.5, 0.25, 0.2);
-            Assert.AreEqual(-1, s.Update(-1, 1000 * Ms, true, 0, true, 500 * Ms), "0.5 s old hand result");
-            Assert.AreEqual(-1, s.Update(-1, 1050 * Ms, true, 0, false, 1040 * Ms));
-            Assert.AreEqual(0, s.Update(-1, 1100 * Ms, true, 0, true, 1090 * Ms));
-            Assert.AreEqual(-1, s.Update(-1, 1150 * Ms, true, 1, false, 1080 * Ms), "older than the last hand result");
-        }
-
-        [Test]
-        public void Earlier_completion_wins_and_gaze_survives_hand_loss()
-        {
-            var s = new ChoiceSelector(1.5, 0.25, 0.2);
-            for (long ms = 0; ms < 1500; ms += 100) Assert.AreEqual(-1, s.Update(0, ms * Ms, ms < 500, 1, false, ms * Ms));
-            // Gaze completes at 1500 ms, the hand press was captured at 1450 ms: the hand was first.
-            Assert.AreEqual(1, s.Update(0, 1500 * Ms, true, 1, true, 1450 * Ms));
-            Assert.AreEqual(ChoiceSource.Hand, s.LastSource);
-
-            var g = new ChoiceSelector(1.5, 0.25, 0.2);
-            for (long ms = 0; ms < 1500; ms += 100) g.Update(2, ms * Ms, false, -1, false, 0);
-            Assert.AreEqual(2, g.Update(2, 1500 * Ms, false, -1, false, 0), "hand lost the whole time: gaze still selects");
+            var s = new ChoiceSelector(1.5, 0.25);
+            s.KeyPressed();
+            Assert.AreEqual(-1, s.Update(-1, 0), "screen centre on no choice");
+            Assert.AreEqual(-1, s.Update(1, 50 * Ms), "the press is not remembered for a later look");
         }
 
         [Test]
         public void New_choices_reset_the_dwell()
         {
-            var s = new ChoiceSelector(1.5, 0.25, 0.2);
-            for (long ms = 0; ms <= 1000; ms += 100) s.Update(0, ms * Ms, false, -1, false, 0);
+            var s = new ChoiceSelector(1.5, 0.25);
+            for (long ms = 0; ms <= 1000; ms += 100) s.Update(0, ms * Ms);
             s.ChoicesChanged();
             for (long ms = 1100; ms < 2600; ms += 100)
-                Assert.AreEqual(-1, s.Update(0, ms * Ms, false, -1, false, 0), "dwell restarted with the new node at 1100 ms");
-            Assert.AreEqual(0, s.Update(0, 2600 * Ms, false, -1, false, 0));
+                Assert.AreEqual(-1, s.Update(0, ms * Ms), "dwell restarted with the new node at 1100 ms");
+            Assert.AreEqual(0, s.Update(0, 2600 * Ms));
         }
     }
 }

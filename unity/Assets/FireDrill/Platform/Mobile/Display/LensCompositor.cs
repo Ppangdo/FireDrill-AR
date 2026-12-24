@@ -49,7 +49,7 @@ namespace FireDrill.Platform.Mobile.Display
             var c = go.AddComponent<LensCompositor>();
             c.SceneCamera = sceneCamera;
             c.Config = config;
-            c.DeviceDpi = Screen.dpi;
+            c.DeviceDpi = ScreenDensity.Current.LensDpi; // xdpi on Android (12/08: Screen.dpi was 20 % off)
             go.SetActive(true);
             return c;
         }
@@ -152,7 +152,9 @@ namespace FireDrill.Platform.Mobile.Display
                 RenderTexture.active = active;
             }
             SceneCamera.targetTexture = SceneTexture;
-            UiPanel.RouteTo(UiTexture, ScreenToPanel);
+            // Worn, no touch reaches a panel (L4 4.3): every screen point maps outside the UI texture. ScreenToPanel
+            // below stays for tests and a future handheld lens view.
+            UiPanel.RouteTo(UiTexture, NoTouch);
             _routed = true;
 
             // Display camera: one world unit = one screen pixel, origin at the bottom-left corner.
@@ -200,6 +202,8 @@ namespace FireDrill.Platform.Mobile.Display
             var cal = Config.Calibration;
             _material.SetVector(GridId, new Vector4(cal.GridLines, Grid ? cal.GridAlpha : 0, 0, 0));
         }
+
+        private static Vector2 NoTouch(Vector2 screen) => new Vector2(float.NaN, float.NaN);
 
         /// <summary>Touch on the wearable screen → UI panel point, through the same lens mapping (either eye).</summary>
         public Vector2 ScreenToPanel(Vector2 screen)

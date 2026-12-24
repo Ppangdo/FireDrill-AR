@@ -151,7 +151,7 @@ namespace FireDrill.Tests.MobilePlayMode
         }
 
         [UnityTest]
-        public IEnumerator Gaze_dwell_and_hand_press_click_the_choice_buttons()
+        public IEnumerator Gaze_dwell_and_volume_key_click_the_choice_buttons()
         {
             _cam = new GameObject("view");
             var cam = _cam.AddComponent<Camera>();
@@ -191,13 +191,13 @@ namespace FireDrill.Tests.MobilePlayMode
             Assert.AreEqual(1, clicks[1], "submit reached the button's click handler");
             Assert.AreEqual(input.GazeDwellS, (now - 50_000_000) / 1e9, 0.051, "selected after the dwell time");
 
-            // Hand: point at the top button and press.
-            var hand = new FakeHandPointer { Visible = true, Ray = cam.ViewportPointToRay(new Vector3(0.5f, 0.85f, 0)) };
-            gaze.Hand = hand;
-            now += 50_000_000; hand.TimestampNs = now; Assert.AreEqual(-1, gaze.Step());
-            now += 50_000_000; hand.TimestampNs = now; hand.Pressed = true;
-            Assert.AreEqual(0, gaze.Step());
-            Assert.AreEqual(1, clicks[0]);
+            // Short volume + while the centre is on the middle button: picked at once, no dwell.
+            now += 50_000_000;
+            Assert.AreEqual(-1, gaze.Step());
+            Assert.IsTrue(gaze.KeyPressed());
+            now += 50_000_000;
+            Assert.AreEqual(1, gaze.Step());
+            Assert.AreEqual(2, clicks[1]);
         }
 
         private static Texture2D Read(RenderTexture rt)

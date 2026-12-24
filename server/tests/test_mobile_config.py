@@ -25,8 +25,8 @@ def test_mobile_config_matches_schema(name):
 
 
 def test_decided_input_values():
-    # 11/24 decisions (SPEC_MOBILE 6, 9.2): changing these needs a human decision.
+    # 11/24 decisions (SPEC_MOBILE 6): changing these needs a human decision. The hand handle check
+    # (handle_check_radius_m, handle_hold_s) is gone in v2 (12/11: handles are IoT buttons, L4 5.5).
     cfg = load(CONFIG / "mobile_input.json")
-    assert cfg["handle_check_radius_m"] == 0.15
-    assert cfg["handle_hold_s"] == 0.5
+    assert "handle_check_radius_m" not in cfg and "hand_interaction" not in cfg
     assert cfg["gaze_dwell_s"] == 1.5

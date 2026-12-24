@@ -90,7 +90,7 @@ namespace FireDrill.Platform.Mobile
             measure = -1;
             feedback = "";
 
-            space.LoseTracking();
+            space.InvalidateAlignment();
             WriteDiag(NewDiag("reset", default));
         }
 
@@ -417,7 +417,7 @@ namespace FireDrill.Platform.Mobile
                 measure = -1;
                 floor = new Floor { baseline = savedFloor.baseline };
                 registering = true;
-                space.LoseTracking();
+                space.InvalidateAlignment();
                 feedback = "Recapture door corners and handle. Saved door kept until all four are valid.";
                 WriteDiag(NewDiag("redo_door", default));
             }

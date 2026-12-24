@@ -8,7 +8,8 @@ namespace FireDrill.Platform.Mobile.Input
 {
     /// <summary>Wearable dialogue choices (SPEC_MOBILE 6): reads the choice buttons of a UI Toolkit document
     /// (container "choices", buttons with class "choice", as UiRoot builds them), finds the one under the screen centre
-    /// (gaze) and the one the hand points at, and selects with <see cref="ChoiceSelector"/>. The selection is raised as
+    /// (gaze) and selects it with <see cref="ChoiceSelector"/>: after the gaze dwell, or at once on <see cref="KeyPressed"/>
+    /// (short volume +). The selection is raised as
     /// <see cref="Selected"/> and, unless <see cref="SubmitToButton"/> is off, sent to the button as a submit so UiRoot's
     /// own click handler runs. The UI texture has the scene camera's aspect, so viewport (0.5, 0.5) is the gaze point.</summary>
     public sealed class ChoiceGazeInput : MonoBehaviour
@@ -24,7 +25,6 @@ namespace FireDrill.Platform.Mobile.Input
         private VisualElement _dot, _fill;
         private Color _fillColor;
 
-        public IHandPointer Hand { get; set; }
         /// <summary>Observation clock (ns) for the gaze ray. Default: realtime; the AR adapter sets the camera frame time.</summary>
         public Func<long> GazeClock { get; set; } = () => (long)(Time.realtimeSinceStartupAsDouble * 1e9);
         public bool SubmitToButton { get; set; } = true;
@@ -41,11 +41,23 @@ namespace FireDrill.Platform.Mobile.Input
             _doc = doc;
             _view = view;
             _cfg = cfg;
-            _selector = new ChoiceSelector(cfg.GazeDwellS, cfg.ObservationMaxGapS, cfg.HandMaxAgeS);
+            _selector = new ChoiceSelector(cfg.GazeDwellS, cfg.ObservationMaxGapS);
             if (!ColorUtility.TryParseHtmlString(cfg.ChoiceUi.FillColor, out _fillColor)) _fillColor = Color.white;
         }
 
         private void Update() => Step();
+
+        /// <summary>A choice is on screen and input is on: a short volume + would pick the one under the screen centre.</summary>
+        public bool Offering => InputEnabled && _buttons.Count > 0;
+
+        /// <summary>Short volume + while worn: pick the choice under the screen centre on the next step. False (nothing
+        /// done) when no choice is offered.</summary>
+        public bool KeyPressed()
+        {
+            if (!Offering) return false;
+            _selector.KeyPressed();
+            return true;
+        }
 
         /// <summary>One frame (public for tests).</summary>
         public int Step()
@@ -63,16 +75,7 @@ namespace FireDrill.Platform.Mobile.Input
             long gazeNs = GazeClock();
             int gaze = Hit(new Vector2(size.x * 0.5f, size.y * 0.5f));
 
-            bool handValid = false, pressed = false;
-            int handIndex = -1;
-            long handNs = 0;
-            if (Hand != null && Hand.TryGetPointer(out var ray, out pressed, out handNs))
-            {
-                handValid = true;
-                if (TryProject(ray, size, out var p)) handIndex = Hit(p);
-            }
-
-            int pick = _selector.Update(gaze, gazeNs, handValid, handIndex, pressed, handNs);
+            int pick = _selector.Update(gaze, gazeNs);
             int shown = _selector.GazeIndex;
             ShowFill(shown >= 0 && shown < _buttons.Count ? _buttons[shown] : null, (float)_selector.GazeProgress);
             if (pick < 0 || pick >= _buttons.Count) return -1;
@@ -81,23 +84,6 @@ namespace FireDrill.Platform.Mobile.Input
             Selected?.Invoke(pick, _selector.LastSource);
             if (SubmitToButton) Submit(button);
             return pick;
-        }
-
-        /// <summary>Panel point (top-left origin, panel units) for a world ray from the hand: intersect a plane
-        /// hand_ui_distance_m in front of the camera, then project with the scene camera.</summary>
-        public bool TryProject(Ray ray, Vector2 panelSize, out Vector2 panelPoint)
-        {
-            panelPoint = default;
-            if (_view == null) return false;
-            var cam = _view.transform;
-            float along = Vector3.Dot(ray.direction, cam.forward);
-            if (along <= 1e-4f) return false;
-            float t = (_cfg.HandUiDistanceM - Vector3.Dot(ray.origin - cam.position, cam.forward)) / along;
-            if (t < 0) return false;
-            var vp = _view.WorldToViewportPoint(ray.GetPoint(t));
-            if (vp.z <= 0) return false;
-            panelPoint = new Vector2(vp.x * panelSize.x, (1f - vp.y) * panelSize.y);
-            return true;
         }
 
         private static Vector2 PanelSize(VisualElement root)

@@ -33,9 +33,13 @@ namespace FireDrill.Tests.PlayMode
                 Assert.AreEqual(Vector3.zero, head.position);
                 Assert.AreEqual(10, time);
                 space.LoseTracking();
+                Assert.IsFalse(space.Ready);
+                Assert.IsTrue(space.Aligned, "a tracking loss keeps the alignment (L4 4.6, I13)");
                 space.Observe(10, Pose.identity);
-                Assert.IsFalse(space.Tracking);
+                Assert.IsFalse(space.Tracking, "stale frame");
                 space.Observe(11, Pose.identity);
+                Assert.IsTrue(space.Ready, "no max_regain_jump_m: back on the same alignment");
+                space.InvalidateAlignment();
                 Assert.IsFalse(space.Ready);
                 space.ConfirmAlignment();
                 Assert.IsTrue(space.TryReadHead(out head, out time));

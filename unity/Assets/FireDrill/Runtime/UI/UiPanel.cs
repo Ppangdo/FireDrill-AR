@@ -59,9 +59,14 @@ namespace FireDrill.Runtime
             {
                 p.targetTexture = null;
                 p.clearColor = false;
-                if (previous != null) p.SetScreenToPanelSpaceFunction(null);
+                // Never null: Unity wraps the function in a closure, and a null one throws on the next pointer event
+                // (12/08 NullReferenceException in PanelSettings.SetScreenToPanelSpaceFunction). Identity is the
+                // overlay panels' own default.
+                if (previous != null) p.SetScreenToPanelSpaceFunction(ScreenIdentity);
             }
         }
+
+        private static Vector2 ScreenIdentity(Vector2 screen) => screen;
 
         private static void Apply()
         {

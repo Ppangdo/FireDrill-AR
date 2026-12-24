@@ -43,25 +43,21 @@ namespace FireDrill.Core
             FireDrillJson.Deserialize<MobileLensConfig>(FireDrillJson.Serialize(this));
     }
 
-    /// <summary>mobile_input.json (SPEC_MOBILE 5.3, 6, 9.2): handle check radius and hold, gaze dwell, volume-key abort.
-    /// Platform input numbers only; evaluation.json and the golden logs are unaffected.</summary>
+    /// <summary>mobile_input.json (v2 L4 4.3): gaze dwell, volume-key abort. No camera hand input (v2: objects are used
+    /// with IoT buttons). Platform input numbers only; evaluation.json and the golden logs are unaffected.</summary>
     public sealed class MobileInputConfig
     {
         public int SchemaVersion { get; set; }
-        public float HandleCheckRadiusM { get; set; }
-        public float HandleHoldS { get; set; }
         public float GazeDwellS { get; set; }
         public float AbortHoldS { get; set; }
         public string AbortBy { get; set; }
         public bool CaptureVolumeKeys { get; set; }
         public float ObservationMaxGapS { get; set; }
-        public float HandMaxAgeS { get; set; }
-        public float HandUiDistanceM { get; set; }
-        public HandInteractionSettings HandInteraction { get; set; }
         public ChoiceUi ChoiceUi { get; set; }
     }
 
-    /// <summary>Worn hand gestures (SPEC_MOBILE 6, 6.4). Input numbers only, like the handle check.</summary>
+    /// <summary>Worn hand gestures (SPEC_MOBILE 6, 6.4). No longer in mobile_input.json (v2 L4: no camera hand input);
+    /// kept only for Core/Hands, which L5 removes.</summary>
     public sealed class HandInteractionSettings
     {
         public float GrabCurlRatio { get; set; }

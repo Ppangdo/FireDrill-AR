@@ -221,7 +221,7 @@ namespace FireDrill.Tests.Mobile
         }
 
         [UnityTest]
-        public IEnumerator Mobile_WalkThroughDoor_LogsDoorOpenOnce_PausesOnTrackingLoss()
+        public IEnumerator Mobile_WalkThroughDoor_LogsDoorOpenOnce_ShortLossGoesOn_JumpRealigns()
         {
             var fake = new FakeTracking { Tracking = true };
             Bootstrap boot = null;
@@ -256,19 +256,35 @@ namespace FireDrill.Tests.Mobile
             Assert.IsTrue(boot.Doors.IsOpen("e_302_door"));
             Assert.AreEqual("z_corr_m", boot.Recorder.CurrentZone);
 
-            // Tracking lost: TrackingLost + Realigning; tracking back: still Realigning until A/B again.
+            // Tracking lost: TrackingLost only, the alignment stays (L4 4.6, I13); back at the same place: goes on.
             float t = boot.Flow.T;
             fake.Tracking = false;
             yield return null;
             yield return null;
-            Assert.IsTrue((boot.Flow.PauseReasons & PauseReason.TrackingLost) != 0);
+            Assert.AreEqual(PauseReason.TrackingLost, boot.Flow.PauseReasons);
             Assert.IsFalse(boot.Platform.InputEnabled);
+            Assert.IsTrue(mobile.TrackedSpace.Aligned);
+            yield return new WaitForSeconds(0.3f);
+            Assert.AreEqual(t, boot.Flow.T, 0.1f, "run time frozen while tracking is lost");
+            fake.Tracking = true;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons, "short loss at the same place: no realign");
+            Assert.IsTrue(mobile.TrackedSpace.Ready);
+
+            // Lost again and back 1 m away (> tracking.max_regain_jump_m 0.5): the map is off the floor, A/B again.
+            var stood = fake.Camera;
+            fake.Tracking = false;
+            yield return null;
+            fake.Camera = At(boot, 1f, 14.1f);
             fake.Tracking = true;
             yield return null;
             yield return null;
             Assert.AreEqual(PauseReason.Realigning, boot.Flow.PauseReasons);
-            yield return new WaitForSeconds(0.3f);
-            Assert.AreEqual(t, boot.Flow.T, 0.1f, "run time frozen while realigning");
+            Assert.IsFalse(mobile.TrackedSpace.Aligned);
+            StringAssert.Contains("A부터 다시", mobile.Feedback);
+            fake.Camera = stood;
+            yield return null;
 
             // Realign with the map 1.3 m off: the trainee jumps from the corridor (1, 13.1) into the lab (2.3, 13.1)
             // across the (again closed) door. A jump is not a crossing: no DOOR_OPEN.
@@ -373,38 +389,40 @@ namespace FireDrill.Tests.Mobile
         }
 
         [UnityTest]
-        public IEnumerator Mobile_HandAim_SpraysOnlyWhileTheHandIsSeen()
+        public IEnumerator Mobile_Worn_VolumeUpHeld_Sprays_AimAtScreenCentre_NoHandAim()
         {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
             var fake = new FakeTracking { Tracking = true };
             Bootstrap boot = null;
             MobilePlatform mobile = null;
-            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; });
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true);
             yield return null;
             Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
-            mobile.ConfirmDoorCheck();
+            mobile.BeginWearing();
             fake.Camera = At(boot, 6f, 13f);
+            mobile.WearConfirm();
+            mobile.LensFitDone();
+            yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
+            mobile.WearConfirm();
+            mobile.WearConfirm();
             yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}");
             yield return null;
 
-            Assert.AreSame(mobile, boot.Platform.Input as IAimSource);
+            Assert.IsNull(boot.Platform.Input as IAimSource, "no hand aim (v2 L4 6): the spray aims at the screen centre");
             Assert.IsFalse(mobile.SprayHeld);
-            Assert.IsTrue(mobile.TryGetAimRay(out var centre));
-            Assert.Less(Vector3.Angle(mobile.Camera.transform.forward, centre.direction), 0.1f, "no hand: screen centre");
-
-            var aim = new Ray(new Vector3(1f, 1f, 1f), Vector3.right);
-            mobile.SetHandAim(true, aim);
-            Assert.IsTrue(mobile.SprayHeld, "squeezing with the extinguisher");
-            Assert.IsTrue(mobile.TryGetAimRay(out var r));
-            Assert.AreEqual(aim.origin, r.origin);
-            Assert.AreEqual(aim.direction, r.direction);
-            yield return new WaitForSecondsRealtime(mobile.InputConfig.ObservationMaxGapS + 0.15f);
-            Assert.IsFalse(mobile.SprayHeld, "no hand report for observation_max_gap_s: the spray stops");
-            Assert.IsTrue(mobile.TryGetAimRay(out var back));
-            Assert.Less(Vector3.Angle(mobile.Camera.transform.forward, back.direction), 0.1f);
-            mobile.SetHandAim(false, aim);
-            Assert.IsFalse(mobile.SprayHeld, "an open hand only aims");
-            mobile.ClearHandAim();
-            Assert.IsFalse(mobile.HandAimFresh);
+            keys.Push(VolumeKey.Up, true, _keyMs);
+            keys.NowMs = _keyMs + 100;
+            yield return null;
+            yield return null;
+            Assert.IsTrue(mobile.SprayHeld, "volume + held = spray key (Bootstrap sprays only with an extinguisher)");
+            keys.Push(VolumeKey.Up, false, _keyMs + 1500);
+            _keyMs += 2000;
+            keys.NowMs = _keyMs;
+            yield return null;
+            yield return null;
+            Assert.IsFalse(mobile.SprayHeld, "released: the spray stops");
+            Assert.AreEqual(WearStep.Done, mobile.WearStep);
         }
 
         // ---- head case (SPEC_MOBILE 3 ④⑤, 5, 6, 7) ------------------------
@@ -412,7 +430,7 @@ namespace FireDrill.Tests.Mobile
         private static GameObject Outlines(Bootstrap boot) => boot.Building.transform.Find("DoorOutlines").gameObject;
 
         [UnityTest]
-        public IEnumerator Mobile_Worn_ChecksRunInTheCase_ThenTutorial_WithLensViewAndHandChoice()
+        public IEnumerator Mobile_Worn_ChecksRunInTheCase_ThenTutorial_WithLensViewAndKeyChoice()
         {
             var fake = new FakeTracking { Tracking = true };
             Bootstrap boot = null;
@@ -444,9 +462,32 @@ namespace FireDrill.Tests.Mobile
             yield return null;
             StringAssert.Contains("볼륨 +", mobile.WearPrompt);
 
-            // ⑤ standing height: camera 1.7 m above the placed floor − the case offset from mobile_lens.json (6.2).
+            // Lens fit (L4 4.2 step 8): this wearer's separation, from the case value, grid on, never saved.
             fake.Camera = At(boot, 6f, 13f);
             mobile.WearConfirm();
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+            var caseLens = MobileConfigFiles.LoadLens(boot.Config.Directory);
+            float caseMm = caseLens.LensSeparationMm;
+            Assert.AreEqual(caseMm, mobile.LensFitting.ValueMm, 1e-4f);
+            Assert.IsTrue(mobile.Lens.Grid, "the fitting pattern");
+            yield return null;
+            StringAssert.Contains("렌즈 간격", mobile.WearPrompt);
+            float step = boot.Mobile.LensFit.StepMm;
+            mobile.WearReject();  // short VOL−: narrower, stays worn
+            mobile.WearConfirm(); // short VOL+: wider
+            mobile.WearConfirm();
+            Assert.IsTrue(mobile.Wearing);
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+            Assert.AreEqual(caseMm + step, mobile.Lens.Config.LensSeparationMm, 1e-4f, "the lens layout follows at once");
+            Assert.AreEqual(caseMm + step, mobile.LensFitting.ValueMm, 1e-4f);
+            float pxPerMm = mobile.Lens.Layout.PxPerMm;
+            Assert.AreEqual((caseMm + step) * pxPerMm, mobile.Lens.Layout.RightX - mobile.Lens.Layout.LeftX, 0.01f);
+            mobile.LensFitDone(); // VOL+ held lens_fit.done_hold_s
+            Assert.IsFalse(mobile.Lens.Grid);
+            Assert.AreEqual(caseMm, MobileConfigFiles.LoadLens(boot.Config.Directory).LensSeparationMm, 1e-4f,
+                            "the per-wearer value is not saved");
+
+            // ⑤ standing height: camera 1.7 m above the placed floor − the case offset from mobile_lens.json (6.2).
             Assert.AreEqual(WearStep.Standing, mobile.WearStep);
             yield return Wait(() => mobile.WearStep != WearStep.Standing, 10, () => $"step {mobile.WearStep}");
             float offset = MobileConfigFiles.LoadLens(boot.Config.Directory).MountOffsetM;
@@ -465,7 +506,7 @@ namespace FireDrill.Tests.Mobile
             Assert.AreEqual(WearStep.Briefing, mobile.WearStep);
             yield return null;
             yield return null;
-            StringAssert.Contains("볼륨 버튼을 2초", mobile.WearPrompt);
+            StringAssert.Contains("볼륨 − 를 2초", mobile.WearPrompt);
             Assert.AreEqual(FlowState.Calibration, boot.Flow.State);
             mobile.WearConfirm();
             Assert.AreEqual(WearStep.Done, mobile.WearStep);
@@ -474,31 +515,17 @@ namespace FireDrill.Tests.Mobile
             yield return null;
             Assert.AreEqual("", mobile.WearPrompt);
 
-            // Dialogue choice by a hand press on the choice (gaze dwell is the other way: WearableDisplayTests).
+            // Dialogue choice. Worn, the gaze point is the panel centre and the choices sit in the bottom third, so gaze
+            // and the volume key cannot reach them in this layout (open question, see HANDOFF); the gaze/key logic is
+            // tested on a centred layout in WearableDisplayTests. Here the platform's choice call stands in.
             var root = boot.Ui.GetComponent<UIDocument>().rootVisualElement;
             yield return Wait(() => mobile.Gaze != null && mobile.Gaze.InputEnabled && mobile.Gaze.ChoiceCount == 1, 5,
                               () => $"gaze {mobile.Gaze?.InputEnabled}, choices {mobile.Gaze?.ChoiceCount}");
-            var button = root.Q("choices").Q<Button>();
-            var hand = new FakeHandPointer { Visible = true };
-            mobile.Gaze.Hand = hand;
-            int picked = -1;
-            var how = ChoiceSource.Gaze;
-            mobile.Gaze.Selected += (i, source) => { picked = i; how = source; };
-            yield return Wait(() =>
-            {
-                var size = root.panel.visualTree.layout.size;
-                var c = button.worldBound.center;
-                hand.Ray = mobile.Camera.ViewportPointToRay(new Vector3(c.x / size.x, 1f - c.y / size.y, 0f));
-                hand.TimestampNs = (long)(Time.realtimeSinceStartupAsDouble * 1e9);
-                bool done = picked >= 0;
-                hand.Pressed = true; // first frame unpressed, then the press edge
-                return done;
-            }, 5, () => "no hand choice");
-            Assert.AreEqual(0, picked);
-            Assert.AreEqual(ChoiceSource.Hand, how);
+            Assert.AreEqual(-1, mobile.Gaze.GazeIndex, "the bottom-third choices are not under the screen centre");
+            mobile.Choose(0);
             var line = root.Q<Label>("line");
             yield return Wait(() => line.text.StartsWith("직접 걸어서 이동하고"), 5, () => "line: " + line.text);
-            StringAssert.Contains("손으로 쥐어", line.text, "worn hint, not WASD or touch");
+            StringAssert.Contains("버튼을 눌러", line.text, "worn hint, not WASD or touch");
 
             // Out of the case (the instructor touched the screen): handheld view; wearing again skips the done checks.
             mobile.StopWearing("test: out of the case");
@@ -510,7 +537,8 @@ namespace FireDrill.Tests.Mobile
             Assert.AreSame(boot.Mobile.Handheld.TextReplace, mobile.TextReplace);
             mobile.BeginWearing();
             mobile.WearConfirm();
-            Assert.AreEqual(WearStep.Done, mobile.WearStep, "standing height, door check and briefing are kept");
+            Assert.AreEqual(WearStep.Done, mobile.WearStep, "lens fit, standing height, door check and briefing are kept");
+            Assert.AreEqual(caseMm + step, mobile.Lens.Config.LensSeparationMm, 1e-4f, "this wearer's separation is kept");
             Assert.IsTrue(mobile.CalibrationDone);
         }
 
@@ -542,6 +570,7 @@ namespace FireDrill.Tests.Mobile
             mobile.BeginWearing();
             fake.Camera = At(boot, 6f, 13f);
             yield return Press(keys, VolumeKey.Up, 200);
+            yield return HoldUp(keys, 1200);
             yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
             Assert.IsFalse(mobile.Mark(), "no marks before the door check");
             yield return Press(keys, VolumeKey.Up, 200);
@@ -610,6 +639,116 @@ namespace FireDrill.Tests.Mobile
             StringAssert.Contains("tracking lost", (string)lost["data"]["reason"]);
         }
 
+        // ---- touch while worn (L4 4.3, 12/08 causes: touch took the lens view off, NullReference on UI touch) -----
+
+        private static void Touch(UnityEngine.InputSystem.Touchscreen ts, UnityEngine.InputSystem.TouchPhase phase, Vector2 pos) =>
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(ts,
+                new UnityEngine.InputSystem.LowLevel.TouchState { touchId = 1, phase = phase, position = pos });
+
+        private static IEnumerator Tap(UnityEngine.InputSystem.Touchscreen ts, Vector2 pos, int heldFrames = 2)
+        {
+            Touch(ts, UnityEngine.InputSystem.TouchPhase.Began, pos);
+            yield return null;
+            for (int i = 0; i < heldFrames; i++)
+            {
+                Touch(ts, UnityEngine.InputSystem.TouchPhase.Moved, pos + new Vector2(3, 2));
+                yield return null;
+            }
+            Touch(ts, UnityEngine.InputSystem.TouchPhase.Ended, pos);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_Worn_TwentyTouches_KeepTheLensView_NoException()
+        {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
+            // Batch runs have no focused Game view: let the fake touchscreen through anyway (a copy of the settings,
+            // so nothing is written to the project).
+            // Replacing the settings may destroy the old instance: restore from a copy.
+            var restore = Object.Instantiate(UnityEngine.InputSystem.InputSystem.settings);
+            var focusFree = Object.Instantiate(restore);
+            focusFree.editorInputBehaviorInPlayMode =
+                UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            focusFree.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            UnityEngine.InputSystem.InputSystem.settings = focusFree;
+            var ts = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Touchscreen>();
+            try
+            {
+                ts.MakeCurrent();
+                var fake = new FakeTracking { Tracking = true };
+                Bootstrap boot = null;
+                MobilePlatform mobile = null;
+                yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true);
+                yield return null;
+                Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+                mobile.BeginWearing();
+                fake.Camera = At(boot, 6f, 13f);
+                yield return null;
+                Assert.AreEqual(WearStep.PutOn, mobile.WearStep);
+
+                // Pushing the phone into the case: 20 presses all over the screen (both lenses, the middle, the corners).
+                var spots = new[]
+                {
+                    new Vector2(Screen.width * 0.25f, Screen.height * 0.5f), new Vector2(Screen.width * 0.75f, Screen.height * 0.5f),
+                    new Vector2(Screen.width * 0.5f, Screen.height * 0.5f), new Vector2(5, 5),
+                    new Vector2(Screen.width - 5, Screen.height - 5),
+                };
+                for (int i = 0; i < 20; i++) yield return Tap(ts, spots[i % spots.Length], i % 3);
+                Assert.IsTrue(mobile.Wearing, "a touch never takes the lens view off");
+                Assert.AreEqual(WearStep.PutOn, mobile.WearStep, "nor moves the wearing step");
+                Assert.AreSame(mobile.Lens.UiTexture, UiPanel.RoutedTexture);
+                Assert.AreEqual(20, mobile.IgnoredTouches);
+                // The 12/08 stack went through BaseRuntimePanel.ScreenToPanel; batch runs have no Game view to deliver
+                // pointer events to panels, so ask the panel directly: worn, no screen point lands on the UI.
+                var panel = boot.Ui.GetComponent<UIDocument>().rootVisualElement.panel;
+                Assert.IsTrue(float.IsNaN(RuntimePanelUtils.ScreenToPanel(panel, spots[2]).x), "worn: touches reach no panel");
+                Assert.IsFalse(mobile.AwaitingDoorConfirm);
+                Assert.AreEqual(0, boot.Recorder.Events.Count(e => e.Type == EventTypes.Pickup || e.Type == EventTypes.Use));
+
+                // The volume keys still drive the steps.
+                yield return Press(keys, VolumeKey.Up, 200);
+                Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+
+                // Lens view off while a finger is on the screen (UI touch routing removed mid-press), then handheld
+                // taps: the 12/08 NullReferenceException came from here. The test fails on any logged exception.
+                Touch(ts, UnityEngine.InputSystem.TouchPhase.Began, spots[2]);
+                yield return null;
+                mobile.StopWearing("test: out of the case");
+                Touch(ts, UnityEngine.InputSystem.TouchPhase.Moved, spots[2]);
+                yield return null;
+                Touch(ts, UnityEngine.InputSystem.TouchPhase.Ended, spots[2]);
+                yield return null;
+                Assert.IsNull(UiPanel.RoutedTexture);
+                Assert.IsFalse(float.IsNaN(RuntimePanelUtils.ScreenToPanel(panel, spots[2]).x),
+                               "handheld: screen points map to the panel again (no null function)");
+                for (int i = 0; i < 3; i++) yield return Tap(ts, spots[i]);
+                Assert.AreEqual(21, mobile.IgnoredTouches, "the press that began worn counts; handheld taps do not");
+            }
+            finally
+            {
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(ts);
+                UnityEngine.InputSystem.InputSystem.settings = restore;
+                if (focusFree != null) Object.Destroy(focusFree);
+            }
+        }
+
+        /// <summary>Volume + held <paramref name="holdMs"/> with the clock running while it is down (long-press steps).</summary>
+        private IEnumerator HoldUp(FakeVolumeKeys keys, long holdMs) => Hold(keys, VolumeKey.Up, holdMs);
+
+        private IEnumerator Hold(FakeVolumeKeys keys, VolumeKey key, long holdMs)
+        {
+            keys.Push(key, true, _keyMs);
+            keys.NowMs = _keyMs + holdMs;
+            yield return null;
+            yield return null;
+            keys.Push(key, false, _keyMs + holdMs);
+            _keyMs += holdMs + 500;
+            keys.NowMs = _keyMs;
+            yield return null;
+            yield return null;
+        }
+
         private IEnumerator Press(FakeVolumeKeys keys, VolumeKey key, long holdMs)
         {
             keys.Push(key, true, _keyMs);
@@ -621,7 +760,7 @@ namespace FireDrill.Tests.Mobile
         }
 
         [UnityTest]
-        public IEnumerator Mobile_Worn_VolumeKeysDriveChecks_DoorMismatchAndTrackingLossRealign()
+        public IEnumerator Mobile_Worn_VolumeKeysDriveChecks_DoorMismatch_ShortLossGoesOn_JumpRealigns()
         {
             var keys = new FakeVolumeKeys();
             new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
@@ -637,7 +776,21 @@ namespace FireDrill.Tests.Mobile
             yield return Press(keys, VolumeKey.Up, 1000);
             Assert.AreEqual(WearStep.PutOn, mobile.WearStep, "a 1 s hold is not a short press (and not yet an abort)");
             yield return Press(keys, VolumeKey.Up, 200);
-            Assert.AreEqual(WearStep.Standing, mobile.WearStep);
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+            float start = mobile.LensFitting.ValueMm;
+            yield return Press(keys, VolumeKey.Down, 200);
+            Assert.AreEqual(start - mobile.LensFitting.StepMm, mobile.LensFitting.ValueMm, 1e-4f, "short VOL−: narrower");
+            yield return Press(keys, VolumeKey.Up, 900);
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep, "0.9 s: neither short nor done");
+            Assert.AreEqual(start - mobile.LensFitting.StepMm, mobile.LensFitting.ValueMm, 1e-4f);
+            yield return HoldUp(keys, 1200);
+            Assert.AreEqual(WearStep.Standing, mobile.WearStep, "VOL+ held lens_fit.done_hold_s: looks single");
+            if (mobile.DiagPath != null)
+            {
+                var fitLine = DiagLines(mobile).LastOrDefault(l => (string)l["type"] == "lens_fit");
+                Assert.IsNotNull(fitLine);
+                Assert.AreEqual(start - mobile.LensFitting.StepMm, (float)fitLine["data"]["end_mm"], 1e-3f);
+            }
             yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
 
             // The outline sits off the real door: short VOL− → out of the case, tap A/B again.
@@ -651,24 +804,43 @@ namespace FireDrill.Tests.Mobile
             Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
             mobile.BeginWearing();
             yield return Press(keys, VolumeKey.Up, 200);
-            Assert.AreEqual(WearStep.DoorCheck, mobile.WearStep, "standing height already measured");
+            Assert.AreEqual(WearStep.DoorCheck, mobile.WearStep, "lens fit and standing height already done");
             yield return Press(keys, VolumeKey.Up, 200);
             Assert.AreEqual(WearStep.Briefing, mobile.WearStep);
             yield return Press(keys, VolumeKey.Up, 200);
             yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}");
 
-            // Tracking lost while worn: stop where you are; keys do nothing until the phone is out and realigned.
+            // Tracking lost while worn: stop where you are; the wearing state and the alignment stay (L4 4.6).
             fake.Tracking = false;
+            yield return null;
+            yield return null;
+            Assert.IsTrue(mobile.Wearing, "still in the case");
+            Assert.AreEqual(WearStep.Done, mobile.WearStep);
+            StringAssert.Contains("멈추세요", mobile.WearPrompt);
+            Assert.AreEqual(PauseReason.TrackingLost, boot.Flow.PauseReasons);
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(WearStep.Done, mobile.WearStep);
+            fake.Tracking = true;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons, "back at the same place: the run goes on");
+            Assert.AreEqual("", mobile.WearPrompt);
+
+            // Lost again and back 1 m away: the map is off the floor, out of the case and A/B again.
+            var stood = fake.Camera;
+            fake.Tracking = false;
+            yield return null;
+            fake.Camera = At(boot, 7f, 13f);
+            fake.Tracking = true;
             yield return null;
             yield return null;
             Assert.IsTrue(mobile.Wearing, "still in the case");
             Assert.AreEqual(WearStep.Off, mobile.WearStep);
             StringAssert.Contains("제자리에 멈추세요", mobile.WearPrompt);
-            Assert.IsTrue((boot.Flow.PauseReasons & PauseReason.TrackingLost) != 0);
+            Assert.AreEqual(PauseReason.Realigning, boot.Flow.PauseReasons);
             yield return Press(keys, VolumeKey.Up, 200);
-            Assert.AreEqual(WearStep.Off, mobile.WearStep);
-
-            fake.Tracking = true;
+            Assert.AreEqual(WearStep.Off, mobile.WearStep, "keys do nothing until the phone is out and realigned");
+            fake.Camera = stood;
             yield return null;
             mobile.StopWearing("test: out of the case");
             Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
@@ -682,6 +854,198 @@ namespace FireDrill.Tests.Mobile
             for (int i = 0; i < 5; i++) yield return null;
             Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons);
             Assert.AreEqual(FlowState.Tutorial, boot.Flow.State);
+        }
+
+        // ---- one way out (L4 4.4): volume − held → confirm → end screen → menu ------------------------------------
+
+        /// <summary>A fake touchscreen that reaches the platform in batch runs (no focused Game view).</summary>
+        private static IEnumerator WithTouchscreen(Func<UnityEngine.InputSystem.Touchscreen, IEnumerator> body)
+        {
+            var restore = Object.Instantiate(UnityEngine.InputSystem.InputSystem.settings);
+            var focusFree = Object.Instantiate(restore);
+            focusFree.editorInputBehaviorInPlayMode =
+                UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            focusFree.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            UnityEngine.InputSystem.InputSystem.settings = focusFree;
+            var ts = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Touchscreen>();
+            ts.MakeCurrent();
+            try { yield return body(ts); }
+            finally
+            {
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(ts);
+                UnityEngine.InputSystem.InputSystem.settings = restore;
+                if (focusFree != null) Object.Destroy(focusFree);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_Abort_VolumeDownHeld_ConfirmGoesOnOrStops_EndScreenThenMenu()
+        {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
+            yield return WithTouchscreen(ts => AbortFlow(keys, ts));
+        }
+
+        private IEnumerator AbortFlow(FakeVolumeKeys keys, UnityEngine.InputSystem.Touchscreen ts)
+        {
+            var fake = new FakeTracking { Tracking = true };
+            Bootstrap boot = null;
+            MobilePlatform mobile = null;
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true);
+            int menus = 0;
+            mobile.GoToMenu = () => menus++;
+            boot.Mobile.End.TouchUnlockS = 0.5f;
+            long hold = (long)(mobile.InputConfig.AbortHoldS * 1000) + 300;
+            yield return null;
+            Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+            mobile.BeginWearing();
+            fake.Camera = At(boot, 6f, 13f);
+
+            // PutOn: volume − held opens the confirmation and pauses; volume + goes on where it was.
+            yield return Hold(keys, VolumeKey.Down, hold);
+            Assert.IsTrue(mobile.AbortConfirmOpen);
+            Assert.IsTrue((boot.Flow.PauseReasons & PauseReason.Instructor) != 0, "paused while asking (I14 AbortConfirm later)");
+            StringAssert.Contains("멈출까요", mobile.WearPrompt);
+            Assert.AreEqual(WearStep.PutOn, mobile.WearStep);
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.IsFalse(mobile.AbortConfirmOpen);
+            Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons & PauseReason.Instructor, "the confirmation's pause is released");
+            Assert.AreEqual(WearStep.PutOn, mobile.WearStep, "volume + answered the question, not the step");
+            Assert.IsTrue(mobile.Wearing);
+
+            // Volume + held is never an abort (it is the lens fit's "looks single" and the spray key).
+            yield return Hold(keys, VolumeKey.Up, hold);
+            Assert.IsFalse(mobile.AbortConfirmOpen);
+
+            // LensFit: same, the separation is untouched by the answer.
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+            float mm = mobile.LensFitting.ValueMm;
+            yield return Hold(keys, VolumeKey.Down, hold);
+            Assert.IsTrue(mobile.AbortConfirmOpen);
+            Assert.AreEqual(mm, mobile.LensFitting.ValueMm, 1e-4f, "the hold did not narrow the lenses");
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(mm, mobile.LensFitting.ValueMm, 1e-4f);
+            Assert.AreEqual(WearStep.LensFit, mobile.WearStep);
+            yield return HoldUp(keys, 1200);
+            yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
+            yield return Press(keys, VolumeKey.Up, 200);
+            yield return Press(keys, VolumeKey.Up, 200);
+            yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}");
+
+            // Training: stop. The run aborts by abort_by, the end screen stays worn until it unlocks.
+            yield return Hold(keys, VolumeKey.Down, hold);
+            Assert.IsTrue(mobile.AbortConfirmOpen);
+            Assert.IsFalse(mobile.InputEnabled, "paused while asking");
+            yield return Press(keys, VolumeKey.Down, 200);
+            Assert.IsFalse(mobile.AbortConfirmOpen);
+            Assert.AreEqual(FlowState.Aborted, boot.Flow.State);
+            Assert.IsTrue(mobile.EndShown);
+            Assert.IsTrue(mobile.Wearing, "the end screen shows in the case");
+            yield return null;
+            StringAssert.Contains("멈췄습니다", mobile.WearPrompt);
+            yield return Tap(ts, new Vector2(Screen.width / 2f, Screen.height / 2f));
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(0, menus, "nothing leaves before end.touch_unlock_s");
+            Assert.IsTrue(mobile.Wearing);
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return null;
+            StringAssert.Contains("메뉴로", mobile.WearPrompt);
+            yield return Tap(ts, new Vector2(Screen.width / 2f, Screen.height / 2f));
+            Assert.AreEqual(1, menus, "a touch after the unlock leaves for the menu");
+            Assert.IsFalse(mobile.Wearing);
+            if (mobile.DiagPath != null)
+            {
+                var results = DiagLines(mobile).Where(l => (string)l["type"] == "abort").Select(l => (string)l["data"]["result"]).ToList();
+                CollectionAssert.AreEqual(new[] { "open", "continue", "open", "continue", "open", "stop" }, results);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_Abort_DuringLensTuning_LeavesWithoutSaving()
+        {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
+            var fake = new FakeTracking { Tracking = true };
+            Bootstrap boot = null;
+            MobilePlatform mobile = null;
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true);
+            int menus = 0;
+            mobile.GoToMenu = () => menus++;
+            boot.Mobile.End.TouchUnlockS = 0.2f;
+            long hold = (long)(mobile.InputConfig.AbortHoldS * 1000) + 300;
+            yield return null;
+            Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+            mobile.BeginWearing(tuneLens: true);
+            var tuning = mobile.LensTuning;
+            Assert.IsTrue(tuning.Active);
+            int saved = 0;
+            tuning.Saved += _ => saved++;
+            float scale = tuning.Value(0);
+
+            yield return Hold(keys, VolumeKey.Down, hold);
+            Assert.IsTrue(mobile.AbortConfirmOpen, "volume − held asks, it does not save (it used to)");
+            Assert.IsTrue(tuning.Active);
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.IsFalse(mobile.AbortConfirmOpen);
+            Assert.AreEqual(scale, tuning.Value(0), 1e-6f, "the answer was not a +");
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(scale + mobile.Lens.Config.Calibration.Steps.Scale, tuning.Value(0), 1e-5f, "keys tune again");
+            yield return HoldUp(keys, 1200);
+            Assert.AreEqual(1, tuning.Index, "volume + held: next value");
+
+            yield return Hold(keys, VolumeKey.Down, hold);
+            yield return Hold(keys, VolumeKey.Down, hold); // held again: stop
+            Assert.IsFalse(tuning.Active);
+            Assert.AreEqual(0, saved);
+            Assert.IsTrue(mobile.EndShown);
+            yield return new WaitForSecondsRealtime(0.3f);
+            yield return Press(keys, VolumeKey.Up, 200);
+            Assert.AreEqual(1, menus, "volume + on the unlocked end screen leaves for the menu");
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_AlignmentLostWorn_TouchAfterUnlock_TakesTheLensViewOff()
+        {
+            var keys = new FakeVolumeKeys();
+            new GameObject("VolumeKeys").AddComponent<VolumeKeyHub>().Init(keys);
+            yield return WithTouchscreen(ts => AlignLostFlow(ts));
+        }
+
+        private IEnumerator AlignLostFlow(UnityEngine.InputSystem.Touchscreen ts)
+        {
+            var fake = new FakeTracking { Tracking = true };
+            Bootstrap boot = null;
+            MobilePlatform mobile = null;
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; }, wearable: true);
+            boot.Mobile.End.TouchUnlockS = 0.5f;
+            yield return null;
+            Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+            mobile.BeginWearing();
+            fake.Camera = At(boot, 6f, 13f);
+            mobile.WearConfirm();
+            mobile.LensFitDone();
+            yield return Wait(() => mobile.WearStep == WearStep.DoorCheck, 10, () => $"step {mobile.WearStep}");
+            mobile.WearConfirm();
+            Assert.IsTrue(mobile.TrackedSpace.Aligned);
+
+            fake.Tracking = false;
+            yield return null;
+            yield return null;
+            fake.Camera = At(boot, 7f, 13f); // 1 m during the loss: the map no longer sits on the floor
+            fake.Tracking = true;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(WearStep.Off, mobile.WearStep);
+            Assert.IsTrue(mobile.Wearing);
+            yield return Tap(ts, new Vector2(Screen.width / 2f, Screen.height / 2f));
+            Assert.IsTrue(mobile.Wearing, "pushing the phone out of the case does not count yet");
+            yield return new WaitForSecondsRealtime(0.6f);
+            yield return null;
+            StringAssert.Contains("화면을 누른 뒤", mobile.WearPrompt);
+            yield return Tap(ts, new Vector2(Screen.width / 2f, Screen.height / 2f));
+            Assert.IsFalse(mobile.Wearing, "after the unlock a touch is the instructor taking the phone out");
+            Assert.IsFalse(mobile.EndShown, "no run ended: back to A/B, not the menu");
         }
     }
 }

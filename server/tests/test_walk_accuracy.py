@@ -35,15 +35,21 @@ def test_example_log_matches_schema(validator):
     assert [line["seq"] for line in lines] == list(range(1, len(lines) + 1))
 
 
-def test_hand_lines_match_schema(validator):
+def test_line_types_after_hand_removal(validator):
     base = {"schema_version": 1, "session": "s", "seq": 1, "t_s": 1.0}
-    hand = {**base, "type": "hand", "data": {
-        "ratios": [1.62, 1.7, 1.65, 1.5], "curled": 0, "span": 0.12, "palm": [1.0, 1.1, 2.0],
-        "nearest": "o_towel_1", "nearest_m": 0.35, "grabbing": False, "at_face": False, "spraying": False,
-        "held": None}}
-    assert not errors(validator, hand)
-    assert not errors(validator, {**base, "type": "hand_action", "data": {"kind": "grab", "target": "o_towel_1", "hold_s": 0}})
-    assert errors(validator, {**base, "type": "hand", "data": {**hand["data"], "ratios": [1.0]}}), "four fingers"
+    # v2 L4: camera hand tracking is gone, so are its diag lines.
+    assert errors(validator, {**base, "type": "hand", "data": {}})
+    assert errors(validator, {**base, "type": "hand_action", "data": {"kind": "grab", "target": "o_towel_1", "hold_s": 0}})
+    track = {**base, "type": "track", "data": {"tracking": True, "reason": "tracking", "aligned": True, "regain_jump_m": 0.12}}
+    assert not errors(validator, track)
+    assert not errors(validator, {**track, "data": {**track["data"], "regain_jump_m": None}})
+    fit = {**base, "type": "lens_fit", "data": {"start_mm": 63.0, "end_mm": 61.5, "took_s": 7.2}}
+    assert not errors(validator, fit)
+    assert errors(validator, {**fit, "data": {"start_mm": 63.0}}), "end and time are required"
+    assert not errors(validator, {**base, "type": "wear", "data": {"step": "lens_fit"}})
+    stop = {**base, "type": "abort", "data": {"source": "key", "result": "stop", "step": "done", "flow": "Fire"}}
+    assert not errors(validator, stop)
+    assert errors(validator, {**stop, "data": {**stop["data"], "result": "maybe"}})
     assert errors(validator, {**base, "type": "mark", "data": {"index": 1}}), "a mark carries the pose"
     assert errors(validator, {**base, "type": "unknown", "data": {}})
 

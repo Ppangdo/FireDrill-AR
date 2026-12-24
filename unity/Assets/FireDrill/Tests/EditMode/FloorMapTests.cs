@@ -36,6 +36,34 @@ namespace FireDrill.Tests
         }
 
         [Test]
+        public void Anchors_WriteSchemaKeys_AndOldLowerCaseFilesStillLoad()
+        {
+            var schema = Newtonsoft.Json.Linq.JObject.Parse(File.ReadAllText(
+                Path.Combine(CoreTestData.RepoDir, "contracts", "schemas", "floor_map.schema.json")));
+            var allowed = ((Newtonsoft.Json.Linq.JObject)schema["properties"]["anchors"]["properties"]).Properties()
+                .Select(p => p.Name).ToList();
+            var required = schema["properties"]["anchors"]["required"].Select(t => (string)t).ToList();
+
+            var m = Example();
+            var written = (Newtonsoft.Json.Linq.JObject)Newtonsoft.Json.Linq.JObject.Parse(m.ToJson())["anchors"];
+            var keys = written.Properties().Select(p => p.Name).ToList();
+            CollectionAssert.AreEquivalent(allowed, keys, "anchors keys must be exactly the schema's (additionalProperties false)");
+            CollectionAssert.IsSubsetOf(required, keys);
+            CollectionAssert.Contains(keys, "A");
+            CollectionAssert.Contains(keys, "B");
+
+            // A file written before the fix (keys "a"/"b") still reads, with the same points.
+            written.Add("a", written["A"]); written.Remove("A");
+            written.Add("b", written["B"]); written.Remove("B");
+            var root = Newtonsoft.Json.Linq.JObject.Parse(m.ToJson());
+            root["anchors"] = written;
+            var old = FloorMap.Parse(root.ToString());
+            Assert.AreEqual(m.Anchors.A.Pos, old.Anchors.A.Pos);
+            Assert.AreEqual(m.Anchors.B.Pos, old.Anchors.B.Pos);
+            StringAssert.Contains("\"A\":", old.ToJson(), "re-saving an old file writes the schema keys");
+        }
+
+        [Test]
         public void Conversion_PassesZoneGraphLoad_AndReproducesDemoGraph()
         {
             var g = FloorMapConverter.ToZoneGraph(Example(), CoreTestData.Scenario());
