@@ -141,6 +141,8 @@ namespace FireDrill.Runtime
             public Vec2 AnchorA { get; set; }
             public Vec2 AnchorB { get; set; }
             public float MinBaselineM { get; set; }
+            /// <summary>Doors nearer to A or B than this only repeat the alignment (warn, I3). The server reads it too.</summary>
+            public float MinAnchorToDoorM { get; set; }
             /// <summary>A and B must lie this close in height, and the tapped A–B length this close to the registered
             /// anchor distance (m). Same tolerance as Core.TwoPointAlignment (SPEC_MOBILE 4.4).</summary>
             public float HeightToleranceM { get; set; }

@@ -192,12 +192,14 @@ namespace FireDrill.Tests.Mobile
             Assert.AreEqual(ScenePresentation.DepthOccluder, boot.Building.Presentation);
             Assert.AreSame(mobile.TrackedSpace, boot.Platform.Space);
             yield return null;
-            Assert.IsTrue((boot.Flow.PauseReasons & PauseReason.TrackingLost) != 0, "not tracking yet");
+            Assert.IsFalse(boot.Platform.Space.Ready, "not tracking yet");
+            Assert.IsNull(boot.Lifecycle.Pause, "tracking is watched only during a run");
 
             fake.Tracking = true;
             yield return null;
             yield return null;
-            Assert.AreEqual(PauseReason.Realigning, boot.Flow.PauseReasons & (PauseReason.Realigning | PauseReason.TrackingLost));
+            Assert.IsTrue(mobile.TrackedSpace.Tracking);
+            Assert.IsFalse(mobile.TrackedSpace.Ready, "tracked, not aligned");
             Assert.IsFalse(mobile.TryAlign(Vector3.zero, new Vector3(0.4f, 0, 0)), "baseline too short");
 
             var worldA = new Vector3(2f, -1.4f, 3f);
@@ -256,12 +258,12 @@ namespace FireDrill.Tests.Mobile
             Assert.IsTrue(boot.Doors.IsOpen("e_302_door"));
             Assert.AreEqual("z_corr_m", boot.Recorder.CurrentZone);
 
-            // Tracking lost: TrackingLost only, the alignment stays (L4 4.6, I13); back at the same place: goes on.
+            // Tracking lost: the run is held, the alignment stays (L4 4.6, I13); back at the same place: goes on.
             float t = boot.Flow.T;
             fake.Tracking = false;
             yield return null;
             yield return null;
-            Assert.AreEqual(PauseReason.TrackingLost, boot.Flow.PauseReasons);
+            Assert.AreEqual(PauseReason.TrackingHold, boot.Flow.PauseReasons);
             Assert.IsFalse(boot.Platform.InputEnabled);
             Assert.IsTrue(mobile.TrackedSpace.Aligned);
             yield return new WaitForSeconds(0.3f);
@@ -280,7 +282,7 @@ namespace FireDrill.Tests.Mobile
             fake.Tracking = true;
             yield return null;
             yield return null;
-            Assert.AreEqual(PauseReason.Realigning, boot.Flow.PauseReasons);
+            Assert.AreEqual(PauseReason.TrackingHold, boot.Flow.PauseReasons);
             Assert.IsFalse(mobile.TrackedSpace.Aligned);
             StringAssert.Contains("A부터 다시", mobile.Feedback);
             fake.Camera = stood;
@@ -295,7 +297,7 @@ namespace FireDrill.Tests.Mobile
             mobile.ConfirmDoorCheck();
             fake.Camera = new Pose(camera, fake.Camera.rotation);
             for (int i = 0; i < 10; i++) yield return null;
-            Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons, "Bootstrap clears Realigning on its next update");
+            Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons, "aligned again within tracking.lost_grace_s");
             Assert.AreEqual("z_lab_302", boot.Config.Graph.ZoneAt(mobile.Head));
             Assert.AreEqual(before, boot.Recorder.Events.Count(e => e.Type == EventTypes.DoorOpen || e.Type == EventTypes.DoorClose));
             Assert.IsFalse(boot.Doors.IsOpen("e_302_door"));
@@ -409,7 +411,6 @@ namespace FireDrill.Tests.Mobile
             yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}");
             yield return null;
 
-            Assert.IsNull(boot.Platform.Input as IAimSource, "no hand aim (v2 L4 6): the spray aims at the screen centre");
             Assert.IsFalse(mobile.SprayHeld);
             keys.Push(VolumeKey.Up, true, _keyMs);
             keys.NowMs = _keyMs + 100;
@@ -817,7 +818,7 @@ namespace FireDrill.Tests.Mobile
             Assert.IsTrue(mobile.Wearing, "still in the case");
             Assert.AreEqual(WearStep.Done, mobile.WearStep);
             StringAssert.Contains("멈추세요", mobile.WearPrompt);
-            Assert.AreEqual(PauseReason.TrackingLost, boot.Flow.PauseReasons);
+            Assert.AreEqual(PauseReason.TrackingHold, boot.Flow.PauseReasons);
             yield return Press(keys, VolumeKey.Up, 200);
             Assert.AreEqual(WearStep.Done, mobile.WearStep);
             fake.Tracking = true;
@@ -837,7 +838,7 @@ namespace FireDrill.Tests.Mobile
             Assert.IsTrue(mobile.Wearing, "still in the case");
             Assert.AreEqual(WearStep.Off, mobile.WearStep);
             StringAssert.Contains("제자리에 멈추세요", mobile.WearPrompt);
-            Assert.AreEqual(PauseReason.Realigning, boot.Flow.PauseReasons);
+            Assert.AreEqual(PauseReason.TrackingHold, boot.Flow.PauseReasons);
             yield return Press(keys, VolumeKey.Up, 200);
             Assert.AreEqual(WearStep.Off, mobile.WearStep, "keys do nothing until the phone is out and realigned");
             fake.Camera = stood;
@@ -848,7 +849,7 @@ namespace FireDrill.Tests.Mobile
             mobile.BeginWearing();
             yield return Press(keys, VolumeKey.Up, 200);
             Assert.AreEqual(WearStep.DoorCheck, mobile.WearStep, "after a realign the door check comes back");
-            Assert.AreEqual(PauseReason.Realigning, boot.Flow.PauseReasons);
+            Assert.AreEqual(PauseReason.TrackingHold, boot.Flow.PauseReasons);
             yield return Press(keys, VolumeKey.Up, 200);
             Assert.AreEqual(WearStep.Done, mobile.WearStep, "briefing was given before this run");
             for (int i = 0; i < 5; i++) yield return null;
@@ -904,12 +905,12 @@ namespace FireDrill.Tests.Mobile
             // PutOn: volume − held opens the confirmation and pauses; volume + goes on where it was.
             yield return Hold(keys, VolumeKey.Down, hold);
             Assert.IsTrue(mobile.AbortConfirmOpen);
-            Assert.IsTrue((boot.Flow.PauseReasons & PauseReason.Instructor) != 0, "paused while asking (I14 AbortConfirm later)");
+            Assert.AreEqual(PauseReason.AbortConfirm, boot.Lifecycle.Pause, "paused while asking (I14)");
             StringAssert.Contains("멈출까요", mobile.WearPrompt);
             Assert.AreEqual(WearStep.PutOn, mobile.WearStep);
             yield return Press(keys, VolumeKey.Up, 200);
             Assert.IsFalse(mobile.AbortConfirmOpen);
-            Assert.AreEqual(PauseReason.None, boot.Flow.PauseReasons & PauseReason.Instructor, "the confirmation's pause is released");
+            Assert.IsNull(boot.Lifecycle.Pause, "the confirmation's pause is released");
             Assert.AreEqual(WearStep.PutOn, mobile.WearStep, "volume + answered the question, not the step");
             Assert.IsTrue(mobile.Wearing);
 
@@ -933,13 +934,16 @@ namespace FireDrill.Tests.Mobile
             yield return Press(keys, VolumeKey.Up, 200);
             yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}");
 
-            // Training: stop. The run aborts by abort_by, the end screen stays worn until it unlocks.
+            // Training: stop. The run ends as the trainee's own stop, the end screen stays worn until it unlocks.
             yield return Hold(keys, VolumeKey.Down, hold);
             Assert.IsTrue(mobile.AbortConfirmOpen);
             Assert.IsFalse(mobile.InputEnabled, "paused while asking");
             yield return Press(keys, VolumeKey.Down, 200);
             Assert.IsFalse(mobile.AbortConfirmOpen);
             Assert.AreEqual(FlowState.Aborted, boot.Flow.State);
+            var abort = boot.Recorder.Events.Single(e => e.Type == EventTypes.Abort);
+            Assert.AreEqual("trainee", (string)abort.Data["by"]);
+            Assert.AreEqual("trainee_request", (string)abort.Data["reason"]);
             Assert.IsTrue(mobile.EndShown);
             Assert.IsTrue(mobile.Wearing, "the end screen shows in the case");
             yield return null;

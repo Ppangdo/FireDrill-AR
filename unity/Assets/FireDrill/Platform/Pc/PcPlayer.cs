@@ -129,7 +129,11 @@ namespace FireDrill.Platform.Pc
             if (kb != null && kb.escapeKey.isPressed)
             {
                 _escHeld += Time.unscaledDeltaTime;
-                if (!_escFired && _escHeld >= _pc.AbortHoldS) { _escFired = true; Raise(IntentKind.Abort); }
+                if (!_escFired && _escHeld >= _pc.AbortHoldS)
+                {
+                    _escFired = true;
+                    IntentRaised?.Invoke(new Intent(IntentKind.Abort, by: AbortBy.Staff, reason: AbortReason.StaffRequest));
+                }
             }
             else { _escHeld = 0; _escFired = false; }
 

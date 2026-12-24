@@ -7,7 +7,6 @@
     "schema_version",
     "gaze_dwell_s",
     "abort_hold_s",
-    "abort_by",
     "capture_volume_keys",
     "observation_max_gap_s",
     "choice_ui"
@@ -19,8 +18,7 @@
   "properties": {
     "schema_version": { "const": 1 },
     "gaze_dwell_s": { "$ref": "#/$defs/pos", "description": "Dialogue choice selected after the screen centre stays on it this long (1.5)." },
-    "abort_hold_s": { "$ref": "#/$defs/pos", "description": "Either volume key held this long aborts the run." },
-    "abort_by": { "type": "string", "minLength": 1, "description": "ABORT event data.by for the volume-key stop." },
+    "abort_hold_s": { "$ref": "#/$defs/pos", "description": "Volume - held this long asks whether to stop the run." },
     "capture_volume_keys": { "type": "boolean", "description": "Consume volume key events so the system volume does not change." },
     "observation_max_gap_s": { "$ref": "#/$defs/pos", "description": "A gap between gaze observations longer than this cancels a running dwell." },
     "choice_ui": {

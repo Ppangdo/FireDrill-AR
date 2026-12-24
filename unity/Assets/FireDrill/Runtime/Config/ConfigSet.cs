@@ -50,17 +50,20 @@ namespace FireDrill.Runtime
         /// them before Bootstrap builds anything (SPEC_MOBILE 4.3). scenario null keeps scenario.json. The session
         /// request then names the map's building (a server that does not know it answers 404 and the run goes offline).
         /// </summary>
-        public void UseFloorMap(ZoneGraph graph, Scenario scenario)
+        /// <param name="scenarioId">Scenario the run asks for (I14 RunContext.scenario_id); null = app_config.scenario_id.</param>
+        public void UseFloorMap(ZoneGraph graph, Scenario scenario, string scenarioId = null)
         {
             if (graph == null) throw new ConfigException("floor map", "no zone graph");
             scenario ??= Scenario;
             if (scenario.BuildingId != graph.Data.BuildingId)
                 throw new ConfigException("floor map", $"scenario building_id {scenario.BuildingId} != map {graph.Data.BuildingId}");
-            if (App.ScenarioId != scenario.Id)
-                throw new ConfigException("floor map", $"app_config scenario_id {App.ScenarioId} != scenario {scenario.Id}");
+            scenarioId ??= App.ScenarioId;
+            if (scenarioId != scenario.Id)
+                throw new ConfigException("floor map", $"scenario_id {scenarioId} != scenario {scenario.Id}");
             Graph = graph;
             Scenario = scenario;
             App.BuildingId = graph.Data.BuildingId;
+            App.ScenarioId = scenario.Id;
         }
 
         private static string Text(string dir, string file)

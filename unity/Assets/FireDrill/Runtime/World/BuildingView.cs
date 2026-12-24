@@ -25,6 +25,9 @@ namespace FireDrill.Runtime
         public readonly Dictionary<string, ObjectView> Objects = new Dictionary<string, ObjectView>();
         public readonly List<GameObject> Walls = new List<GameObject>();
         public readonly List<GameObject> ExitSigns = new List<GameObject>();
+        /// <summary>Direct children made by SceneBuilder: a map change replaces only these and keeps this root, so the
+        /// alignment of the building on the real floor stays.</summary>
+        internal readonly List<GameObject> Built = new List<GameObject>();
     }
 
     public sealed class ZoneView

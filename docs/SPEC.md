@@ -224,7 +224,9 @@ FED \mathrel{+}= \frac{c \cdot m_{towel}}{60}\,\Delta t, \qquad m_{towel} = \beg
 
 ## 5. 진행 상태 머신
 
-게임 흐름은 `GameFlow` 하나가 상태를 소유한다. 다른 모듈은 상태 변경 이벤트를 구독만 하고, 직접 바꾸지 않는다. **비상 중단은 어느 상태에서든 즉시 `Aborted`로 간다.**
+게임 흐름은 `GameFlow` 하나가 상태를 소유한다. 다른 모듈은 상태 변경 이벤트를 구독만 하고, 직접 바꾸지 않는다. **비상 중단은 훈련 중 어느 상태에서든 즉시 `Aborted`로 간다.** 훈련 밖(`Boot`·`Calibration`·`Ending`·`Report`)에서는 기록도 상태 변화도 없고, 시작하려던 훈련만 취소한다(v2 L5 4.5).
+
+v2(폰)는 `Tutorial`과 재시도를 쓰지 않는다. `Prepare` → `Begin`으로 바로 `PreFire`가 되고, 끝나면 `ResetForNextRun`으로 `Calibration`에 돌아온다(`docs/v2/INTERFACES.md` I14, L5 4.1).
 
 | 상태 | 하는 일 | 다음 상태 (조건) |
 | --- | --- | --- |
@@ -796,8 +798,8 @@ Pydantic 모델을 `server/app/schemas.py` 한 파일에 둔다. C# 쪽 DTO는 �
 | 방향 | 메시지 | 주기 |
 | --- | --- | --- |
 | 클라이언트 → 서버 | `{type: "status", run_id, state, t, zone, fed, stage}` | 1초 |
-| 서버 → 클라이언트 | `{type: "abort", by: "staff"}` | 요원이 누를 때 |
-| 서버 → 클라이언트 | `{type: "ping"}` | 2초. 5초 동안 못 받으면 클라이언트는 훈련을 일시정지 |
+| 서버 → 클라이언트 | `{type: "abort", by: "staff"}` (v2: `by`는 `staff`·`system`, `reason`은 `staff_request`·`network`. `reason`이 없으면 `staff_request`) | 요원이 누를 때 |
+| 서버 → 클라이언트 | `{type: "ping"}` | 2초. 5초 동안 못 받으면 PC 클라이언트는 훈련을 일시정지. v2 폰은 멈추지 않고 `network.lost_abort_s`를 넘으면 중단(L5 4.7) |
 
 PC 데모에서 서버 없이 실행하면(`offline: true`) WebSocket 일시정지 규칙은 꺼지고, 비상 중단은 Esc 2초로만 한다.
 

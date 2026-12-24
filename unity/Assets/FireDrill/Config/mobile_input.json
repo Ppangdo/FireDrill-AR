@@ -2,7 +2,6 @@
   "schema_version": 1,
   "gaze_dwell_s": 1.5,
   "abort_hold_s": 2.0,
-  "abort_by": "trainee",
   "capture_volume_keys": true,
   "observation_max_gap_s": 0.25,
   "choice_ui": {

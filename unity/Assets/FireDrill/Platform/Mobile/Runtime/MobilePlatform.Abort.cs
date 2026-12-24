@@ -7,10 +7,10 @@ using UnityEngine.SceneManagement;
 namespace FireDrill.Platform.Mobile
 {
     /// <summary>The one way out (L4 4.4): volume − held abort_hold_s in any state opens the abort confirmation (the run
-    /// pauses); volume − = stop, volume + = go on. Stopping aborts the run (GameFlow.Abort(abort_by)) and shows the end
-    /// screen, as does any run end (Report) or an abort from elsewhere. After end.touch_unlock_s a touch or a short
-    /// volume + leaves for the start menu. Stage 1 stand-ins until D's I14/I7: the confirmation pauses with
-    /// PauseReason.Instructor, and the end screen goes straight to the menu (no result or student screens yet).</summary>
+    /// pauses, I14 AbortConfirm); volume − = stop, volume + = go on. Stopping raises the Abort intent (trainee,
+    /// trainee_request, I7) and shows the end screen, as does any run end (Report) or an abort from elsewhere (staff,
+    /// tracking or server lost too long). After end.touch_unlock_s a touch or a short volume + leaves for the start menu
+    /// (no result or student screens yet).</summary>
     public sealed partial class MobilePlatform
     {
         /// <summary>Start menu scene of the phone build (MobileLauncher.MenuScene).</summary>
@@ -33,18 +33,23 @@ namespace FireDrill.Platform.Mobile
         public Action GoToMenu { get; set; } = () => SceneManager.LoadScene(MenuScene);
         public int MenuRequests { get; private set; }
 
+        private TrainingLifecycle Lifecycle => Boot != null ? Boot.Lifecycle : null;
+
+        /// <summary>The trainee stops the training (I7). A run on ends; outside a run a start on its way is cancelled.</summary>
+        private void RaiseAbort() =>
+            Raise(new Intent(IntentKind.Abort, by: AbortBy.Trainee, reason: AbortReason.TraineeRequest));
+
         /// <summary>Volume − held abort_hold_s (VolumeAbort).</summary>
         private void OnAbortHold()
         {
-            if (!_wearable) { _boot?.Flow?.Abort(_input.AbortBy); return; } // handheld-only build: stop at once
+            if (!_wearable) { RaiseAbort(); return; } // handheld-only build: stop at once
             if (_confirming) { StopFromConfirm(); return; }
             if (EndShown) return;
             _confirming = true;
             _keyUp.Cancel();
             _keyDown.Cancel();
-            var flow = _boot?.Flow;
-            _pausedForConfirm = flow != null && flow.State != FlowState.Aborted;
-            if (_pausedForConfirm) flow.SetPaused(PauseReason.Instructor, true); // I14 PauseReason.AbortConfirm later
+            _pausedForConfirm = Lifecycle != null && Lifecycle.State != FlowState.Aborted;
+            if (_pausedForConfirm) Lifecycle.RequestPause(PauseReason.AbortConfirm);
             DiagAbort("open");
             Debug.Log($"[FireDrill] mobile abort confirm open (wear step {WearStep})");
         }
@@ -66,15 +71,15 @@ namespace FireDrill.Platform.Mobile
             if (_calibration != null && _calibration.Active) _calibration.End(false); // case lens tuning: not saved
             DiagAbort("stop");
             Debug.Log("[FireDrill] mobile abort confirm: stop");
-            _boot?.Flow?.Abort(_input.AbortBy);
-            ShowEnd(); // also when there is no flow to abort (walk check before a run, lens tuning)
+            RaiseAbort();
+            ShowEnd(); // also when there is no run to abort (before a run, walk check, lens tuning)
         }
 
         private void ReleaseConfirmPause()
         {
             if (!_pausedForConfirm) return;
             _pausedForConfirm = false;
-            _boot?.Flow?.SetPaused(PauseReason.Instructor, false);
+            Lifecycle?.ReleasePause(PauseReason.AbortConfirm);
         }
 
         private void ShowEnd()

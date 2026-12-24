@@ -73,17 +73,11 @@ namespace FireDrill.Runtime
         float HeldUseSeconds { get; }
     }
 
-    /// <summary>World-space ray from the tracked hand. False while tracking is lost.</summary>
-    public interface IAimSource
-    {
-        bool TryGetAimRay(out Ray ray);
-    }
-
+    /// <summary>The spray aims at the screen centre (v2 I13).</summary>
     public static class SprayAim
     {
-        public static bool TryResolve(IAimSource hand, Camera camera, out Ray ray)
+        public static bool TryResolve(Camera camera, out Ray ray)
         {
-            if (hand != null) return hand.TryGetAimRay(out ray);
             ray = camera != null ? camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f)) : default;
             return camera != null;
         }
@@ -105,13 +99,10 @@ namespace FireDrill.Runtime
     public enum FlowState { Boot, Calibration, Tutorial, PreFire, Fire, Ending, Report, Aborted }
 
     /// <summary>Pause reasons, held together as flags. I14 Pause reports one: AbortConfirm before TrackingHold.
-    /// v2: L4 sets AbortConfirm (RequestPause/ReleasePause); L5 sets TrackingHold from ISpaceProvider.Ready.</summary>
+    /// v2: L4 sets AbortConfirm (RequestPause/ReleasePause); L5 sets TrackingHold from ISpaceProvider.Ready.
+    /// ServerDisconnected: PC only (명세서 10장). On the phone a lost server never pauses the run.</summary>
     [Flags]
-    public enum PauseReason
-    {
-        None = 0, ServerDisconnected = 1, TrackingLost = 2, Realigning = 4, Instructor = 8,
-        AbortConfirm = 16, TrackingHold = 32
-    }
+    public enum PauseReason { None = 0, ServerDisconnected = 1, AbortConfirm = 16, TrackingHold = 32 }
 
     // ── I14 training lifecycle (v2, L4 <-> L5). Declarations only: L5 implements, L4 calls. ──
 

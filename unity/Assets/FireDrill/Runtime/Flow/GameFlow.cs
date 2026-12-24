@@ -52,12 +52,18 @@ namespace FireDrill.Runtime
         public bool RunActive { get; private set; }
         public bool StartingRun { get; private set; }
         public Outcome? LastOutcome { get; private set; }
+        /// <summary>The run L4 handed over (I14), null for a PC run (tutorial, retry).</summary>
+        public RunContext Context { get; private set; }
 
         public event Action<FlowState, FlowState> StateChanged;
         /// <summary>Before RUN_START is logged (attempt number): place the trainee at the spawn point here.</summary>
         public event Action<int> RunStarting;
         public event Action<string> RunStarted;
         public event Action<Outcome> RunEnded;
+        /// <summary>Back to the first state (every run start, and <see cref="Reset"/>): modules clear what a run left.</summary>
+        public event Action Resetting;
+        /// <summary>An abort arrived in Calibration, before a run: a start that was on its way is off.</summary>
+        public event Action StartCancelled;
         public event Action<bool> PausedChanged;
 
         public GameFlow(Scenario scenario, RuntimeConfig.FlowSettings cfg, IRunRecorder recorder, IRunIdSource runIds)
@@ -101,6 +107,36 @@ namespace FireDrill.Runtime
             if (State == FlowState.Report && !StartingRun) StartRun(Attempt + 1, FlowState.PreFire);
         }
 
+        /// <summary>v2 (I14 Begin): the run L4 prepared, straight to PreFire. No tutorial, no retry timing.</summary>
+        public void Begin(RunContext ctx)
+        {
+            if (ctx == null) throw new ArgumentNullException(nameof(ctx));
+            if (State != FlowState.Calibration || StartingRun) return;
+            _pendingRequest++;
+            StartRunNow(ctx.RunId, ctx.Attempt, FlowState.PreFire, ctx);
+        }
+
+        /// <summary>v2 (I14 ResetForNextRun): back to Calibration with nothing of the last run left. A run still on is
+        /// ended first (ABORT staff, staff_request).</summary>
+        public void Reset()
+        {
+            if (State == FlowState.Boot) return;
+            if (RunActive) Abort(AbortBy.Staff, AbortReason.StaffRequest);
+            _pendingRequest++;
+            StartingRun = false;
+            var from = State;
+            State = FlowState.Calibration;
+            RunId = null;
+            Attempt = 0;
+            T = 0;
+            FireT = null;
+            LastOutcome = null;
+            Context = null;
+            UpdatePauseReasons(PauseReason.None);
+            Resetting?.Invoke();
+            if (from != FlowState.Calibration) StateChanged?.Invoke(from, FlowState.Calibration);
+        }
+
         public void ReachedExit()
         {
             if (!Paused && State == FlowState.Fire) EndRun(Outcome.Escaped);
@@ -111,41 +147,34 @@ namespace FireDrill.Runtime
             if (State == FlowState.Fire) EndRun(Outcome.Failed);
         }
 
-        /// <summary>Emergency stop from any state (명세서 5장, 10장): immediately Aborted.</summary>
-        public void Abort(string by)
+        /// <summary>Ends the run at once from any state of it (v2 L5 4.5): ABORT, STATE_CHANGE, RUN_END. Outside a run
+        /// nothing is logged and the state stays; a run about to start is cancelled.</summary>
+        /// <returns>true when a run was ended.</returns>
+        public bool Abort(AbortBy by, AbortReason reason)
         {
-            if (State == FlowState.Aborted) return;
-            _pendingRequest++;
-            StartingRun = false;
-            var from = State;
-            if (RunActive)
+            if (!RunActive)
             {
-                _recorder.Record(EventTypes.Abort, new { by });
-                _recorder.Record(EventTypes.StateChange, new { from = from.ToString(), to = nameof(FlowState.Aborted) });
-                State = FlowState.Aborted;
-                FinishRun(Outcome.Aborted);
+                if (State != FlowState.Calibration) return false;
+                _pendingRequest++;
+                StartingRun = false;
+                StartCancelled?.Invoke();
+                return false;
             }
-            else State = FlowState.Aborted;
+            var from = State;
+            _recorder.Record(EventTypes.Abort, new { by = FireDrillJson.EnumName(by), reason = FireDrillJson.EnumName(reason) });
+            _recorder.Record(EventTypes.StateChange, new { from = from.ToString(), to = nameof(FlowState.Aborted) });
+            State = FlowState.Aborted;
+            FinishRun(Outcome.Aborted);
+            if (State != FlowState.Aborted) return true; // a RunEnded listener already reset for the next run
             UpdatePauseReasons(PauseReason.None);
             StateChanged?.Invoke(from, FlowState.Aborted);
+            return true;
         }
-
-        // Kept for callers which report the server watchdog state.
-        public void SetPaused(bool paused) => SetPaused(PauseReason.ServerDisconnected, paused);
 
         public void SetPaused(PauseReason reason, bool active)
         {
             if (State == FlowState.Aborted) return;
             UpdatePauseReasons(active ? PauseReasons | reason : PauseReasons & ~reason);
-        }
-
-        public void SetSpaceTracking(bool tracking, bool aligned)
-        {
-            if (State == FlowState.Aborted) return;
-            var next = PauseReasons & ~(PauseReason.TrackingLost | PauseReason.Realigning);
-            if (!tracking) next |= PauseReason.TrackingLost;
-            if (!aligned) next |= PauseReason.Realigning;
-            UpdatePauseReasons(next);
         }
 
         private void UpdatePauseReasons(PauseReason next)
@@ -154,6 +183,7 @@ namespace FireDrill.Runtime
             PauseReasons = next;
             if (wasPaused != Paused) PausedChanged?.Invoke(Paused);
         }
+
         public void Tick(float dt)
         {
             if (dt <= 0) return;
@@ -186,22 +216,37 @@ namespace FireDrill.Runtime
             {
                 if (request != _pendingRequest) return; // aborted or superseded meanwhile
                 StartingRun = false;
-                var from = State;
-                RunId = runId;
-                Attempt = attempt;
-                T = 0;
-                FireT = null;
-                LastOutcome = null;
-                RunActive = true;
-                RunStarting?.Invoke(attempt);
-                _recorder.BeginRun(runId);
-                _recorder.Record(EventTypes.RunStart, new { scenario_id = _scenario.Id, attempt });
-                RunStarted?.Invoke(runId);
-                if (first == FlowState.PreFire)
-                    EnterPreFire(attempt > 1 && _scenario.Fire.RetryFireAtS.HasValue ? _scenario.Fire.RetryFireAtS.Value
-                                                                                      : _scenario.Fire.FireAtS, from);
-                else Go(first, from);
+                StartRunNow(runId, attempt, first, null);
             });
+        }
+
+        private void StartRunNow(string runId, int attempt, FlowState first, RunContext ctx)
+        {
+            var from = State;
+            Context = ctx;
+            RunId = runId;
+            Attempt = attempt;
+            T = 0;
+            FireT = null;
+            LastOutcome = null;
+            RunActive = true;
+            RunStarting?.Invoke(attempt);
+            _recorder.BeginRun(runId);
+            if (ctx == null) _recorder.Record(EventTypes.RunStart, new { scenario_id = _scenario.Id, attempt });
+            else
+                _recorder.Record(EventTypes.RunStart, new
+                {
+                    scenario_id = _scenario.Id, attempt, floor_map_id = ctx.FloorMapId,
+                    floor_map_version = ctx.FloorMapVersion, checkable_edges = ctx.CheckableEdges,
+                });
+            Resetting?.Invoke();
+            RunStarted?.Invoke(runId);
+            if (first == FlowState.PreFire)
+            {
+                bool retry = ctx == null && attempt > 1 && _scenario.Fire.RetryFireAtS.HasValue;
+                EnterPreFire(retry ? _scenario.Fire.RetryFireAtS.Value : _scenario.Fire.FireAtS, from);
+            }
+            else Go(first, from);
         }
 
         private void EnterPreFire(float fireDelay, FlowState? from = null)

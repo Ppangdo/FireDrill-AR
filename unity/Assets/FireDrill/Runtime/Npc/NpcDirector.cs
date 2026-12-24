@@ -62,8 +62,18 @@ namespace FireDrill.Runtime
                 _agents[n.Id] = agent;
             }
             input.IntentRaised += i => { if (i.Kind == IntentKind.TalkTo) TalkTo(i.TargetId); };
-            flow.RunStarted += _ => ResetForRun();
+            flow.Resetting += ResetForRun;
             fire.Ticked += (t, dt) => OnTick(dt);
+        }
+
+        /// <summary>The engine of this map is dropped: take the NPCs out of the building.</summary>
+        public void Dispose()
+        {
+            foreach (var a in _agents.Values)
+            {
+                a.gameObject.SetActive(false);
+                UnityEngine.Object.Destroy(a.gameObject);
+            }
         }
 
         public bool IsNpc(string id) => id != null && _agents.ContainsKey(id);

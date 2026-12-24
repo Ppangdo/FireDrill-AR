@@ -152,9 +152,8 @@ namespace FireDrill.Runtime
         /// <summary>Pause banner by reason (SPEC_MOBILE 4.5: tracking loss says "stop where you are").</summary>
         private static string PausedText(PauseReason reasons)
         {
-            if ((reasons & PauseReason.TrackingLost) != 0) return "위치 추적을 잃었습니다. 제자리에 멈추세요.";
-            if ((reasons & PauseReason.Realigning) != 0) return "다시 정렬하는 중입니다. 제자리에 멈추세요.";
-            if ((reasons & PauseReason.Instructor) != 0) return "교관이 훈련을 잠시 멈췄습니다.";
+            if ((reasons & PauseReason.AbortConfirm) != 0) return "훈련을 멈출지 묻는 중입니다.";
+            if ((reasons & PauseReason.TrackingHold) != 0) return "위치 추적을 잃었습니다. 제자리에 멈추세요.";
             return "서버 연결을 확인하는 중입니다. 훈련이 잠시 멈췄습니다.";
         }
 
