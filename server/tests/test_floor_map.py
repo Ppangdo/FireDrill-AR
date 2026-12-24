@@ -50,7 +50,7 @@ def scenario():
 
 
 def paths(issues) -> list[str]:
-    return [p for p, _ in issues]
+    return [p for p, _, _, _ in issues]
 
 
 def test_example_matches_schema(fm):
@@ -161,3 +161,32 @@ def test_anchor_clearance_lists_doors_next_to_anchors(fm):
     near = paths(rfm.anchor_clearance(fm, 1.0))
     assert "$.edges[6].jamb_left" in near  # e_stair_b, 0.4 m from A
     assert not any(p.startswith("$.edges[0]") for p in near)  # e_301_door stays independent
+
+
+def test_i3_boundaries(fm, scenario):
+    def codes(**kw):
+        return {code for _, code, level, _ in rfm.check(fm, **kw) if level == "error"}
+
+    assert "baseline_short" not in codes(min_baseline_m=20)
+    assert "baseline_short" in codes(min_baseline_m=20.01)
+    assert not rfm.anchor_clearance(fm, 0.4)
+    assert rfm.anchor_clearance(fm, 0.401)
+    edge = fm["edges"][0]
+    edge["jamb_left"][0] = edge["jamb_right"][0] = 2.25
+    assert "edge_far_from_zones" not in codes(edge_zone_snap_m=0.25)
+    assert "edge_far_from_zones" in codes(edge_zone_snap_m=0.249)
+    edge["handle"] = None
+    fm["zones"][1]["type"] = "unknown"
+    assert {"door_handle_missing", "zone_type_unknown"} <= codes()
+    fm["zones"][1]["polygon"] = [[0, 7.5], [2, 7.5], [2, 16], [0, 16]]
+    assert "zone_overlap" not in codes(zone_overlap_m2=1)
+    assert "zone_overlap" in codes(zone_overlap_m2=0.999)
+    sc = copy.deepcopy(scenario)
+    sc["player_spawn"]["pos"] = [0, 10, 0]
+    assert "spawn_outside" not in {i[1] for i in rfm.check_scenario(fm, sc)}
+
+
+def test_concave_overlap():
+    a = [[0, 0], [3, 0], [3, 1], [1, 1], [1, 3], [0, 3]]
+    assert rfm._overlap(a, [[1, 1], [2, 1], [2, 2], [1, 2]]) == 0
+    assert rfm._overlap(a, [[0, 0], [3, 0], [0, 3]]) == pytest.approx(4)

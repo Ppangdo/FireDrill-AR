@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = SERVER_DIR.parent
+CONFIG_DIR = REPO_DIR / "unity" / "Assets" / "FireDrill" / "Config"
 
 
 class Settings(BaseSettings):
@@ -39,9 +40,42 @@ class Settings(BaseSettings):
 
     ws_ping_interval_s: float = 2.0
 
-    config_dir: Path = REPO_DIR / "unity" / "Assets" / "FireDrill" / "Config"
+    config_dir: Path = CONFIG_DIR
     prompts_dir: Path = SERVER_DIR / "prompts"
     static_dir: Path = SERVER_DIR / "app" / "static"
+
+    contracts_tools_dir: Path = REPO_DIR / "contracts" / "tools"
+    maps_dir: Path = SERVER_DIR / "data" / "maps"
+    maps_scenario_template_path: Path | None = None
+    maps_edge_zone_snap_m: float = 0.30
+    maps_zone_overlap_m2: float = 0.01
+    maps_max_bundle_bytes: int = 5 * 1024 * 1024
+    maps_max_file_bytes: int = 5 * 1024 * 1024
+    maps_max_files: int = 10
+    maps_max_scan_bytes: int = 50 * 1024 * 1024
+    maps_multipart_overhead_bytes: int = 64 * 1024
+    scan: dict = dict(min_confidence="medium", corner_merge_m=0.10, door_merge_m=0.30,
+                      door_merge_deg=15, zone_probe_m=0.30, zone_gap_m=0.30, guide_corridor_segment_m=10)
+    editor: dict = dict(anchor_level_tol_m=0.03, corner_angle_min_deg=60, corner_angle_max_deg=120,
+                        default_ceiling_h_m=2.4, handle_height_m=0.95, handle_inset_m=0.07,
+                        corridor_split_len_m=8, exit_zone_depth_m=1.5, snap_m=0.15, coord_decimals=4, validate_debounce_ms=600,
+                        object_default_y_m={}, object_movable={})
+
+    @cached_property
+    def alignment(self):
+        import json
+        import logging
+
+        data = json.loads((self.config_dir / "mobile_runtime.json").read_text(encoding="utf8"))["alignment"]
+        if "min_baseline_m" not in data:
+            raise ValueError("missing alignment.min_baseline_m")
+        if "min_anchor_to_door_m" not in data:
+            if self.config_dir != CONFIG_DIR:
+                raise ValueError("missing alignment.min_anchor_to_door_m")
+            # Compatibility for the bundled mobile config until L4 adds the key (L1 §5.6).
+            logging.warning("missing alignment.min_anchor_to_door_m, using L1 default")
+            data["min_anchor_to_door_m"] = 1.0
+        return data
 
     @cached_property
     def tokens(self) -> dict[str, str]:
