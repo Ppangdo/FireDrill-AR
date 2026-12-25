@@ -1,0 +1,22 @@
+// Adds a constant amount per second to every cell of a box (the burning object).
+#pragma kernel CSMain
+#pragma kernel Clear
+float4 _Size;
+int4 _Min, _Max; // inclusive cells
+float _Amount;   // per step
+RWStructuredBuffer<float> _Field;
+
+[numthreads(8, 8, 8)]
+void CSMain(int3 id : SV_DispatchThreadID)
+{
+    if (any(id < _Min.xyz) || any(id > _Max.xyz)) return;
+    _Field[id.x + id.y * (int)_Size.x + id.z * (int)_Size.x * (int)_Size.y] += _Amount;
+}
+
+// Fresh air: used by the copy of the real test hall, which was ventilated.
+[numthreads(8, 8, 8)]
+void Clear(int3 id : SV_DispatchThreadID)
+{
+    if (any(id < _Min.xyz) || any(id > _Max.xyz)) return;
+    _Field[id.x + id.y * (int)_Size.x + id.z * (int)_Size.x * (int)_Size.y] = 0;
+}

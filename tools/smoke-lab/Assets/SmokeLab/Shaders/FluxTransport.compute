@@ -1,0 +1,212 @@
+// Smoke and heat move through the faces between cells: what leaves one cell enters the next, so nothing is lost.
+// The order of the steps and the buffer layout follow Scrawk/GPU-GEMS-3D-Fluid-Simulation (MIT, LICENSE-Scrawk.txt).
+#pragma kernel Divergence
+#pragma kernel ProjectFaces
+#pragma kernel Transport
+#pragma kernel AdvectFaces
+#pragma kernel LiftFaces
+#pragma kernel Relax
+#pragma kernel Eddy
+#pragma kernel MixFaces
+
+float4 _Size;
+float _DeltaTime, _Keep, _Lift, _AmbientK, _Cs, _Mix, _MixMax, _Noise;
+int _Step;
+StructuredBuffer<float> _EddyIn;               // turbulent mixing, cells^2/s
+StructuredBuffer<float> _Obstacles, _Pressure, _Read1f;
+StructuredBuffer<float3> _Leftover, _Face;      // _Face[i] = flow through the +x, +y, +z faces of cell i
+RWStructuredBuffer<float3> _Write3f;
+RWStructuredBuffer<float> _Write1f;
+
+static const int3 Axis[3] = { int3(1, 0, 0), int3(0, 1, 0), int3(0, 0, 1) };
+int Index(int3 c) { return c.x + c.y * (int)_Size.x + c.z * (int)_Size.x * (int)_Size.y; }
+bool Solid(int3 c) { return any(c < 0) || any(c >= (int3)_Size.xyz) || _Obstacles[Index(c)] > 0.1; }
+
+[numthreads(8, 8, 8)]
+void Divergence(int3 id : SV_DispatchThreadID)
+{
+    int i = Index(id);
+    float d = 0;
+    if (!Solid(id))
+        [unroll] for (int a = 0; a < 3; a++) d += _Face[i][a] - _Face[Index(id - Axis[a])][a];
+    _Write3f[i] = float3(d, 0, 0);
+}
+
+[numthreads(8, 8, 8)]
+void ProjectFaces(int3 id : SV_DispatchThreadID)
+{
+    int i = Index(id);
+    float3 f = _Face[i];
+    if (!Solid(id))
+        [unroll] for (int a = 0; a < 3; a++)
+            if (!Solid(id + Axis[a])) f[a] -= _Pressure[Index(id + Axis[a])] - _Pressure[i];
+    _Write3f[i] = f;
+}
+
+// Share of a cell's outflow that is allowed this step, so that a cell never gives away more than it has.
+float Allowed(int3 c)
+{
+    float o = 0;
+    [unroll] for (int a = 0; a < 3; a++) o += max(0, _Face[Index(c)][a]) + max(0, -_Face[Index(c - Axis[a])][a]);
+    return min(1, 0.6 / max(1e-6, o * _DeltaTime));
+}
+
+// Amount going from c to c + Axis[a] (negative: the other way). Second order with a minmod limit.
+float Flux(int3 c, int a)
+{
+    float v = _Face[Index(c)][a];
+    if (v == 0) return 0;
+    int3 dir = v > 0 ? Axis[a] : -Axis[a];
+    int3 from = v > 0 ? c : c + Axis[a];
+    float q = _Read1f[Index(from)], slope = 0;
+    if (!Solid(from - dir))
+    {
+        float back = q - _Read1f[Index(from - dir)], ahead = _Read1f[Index(from + dir)] - q;
+        if (back * ahead > 0) slope = sign(back) * min(abs(back), abs(ahead));
+    }
+    return v * _DeltaTime * Allowed(from) * (q + 0.5 * slope);
+}
+
+// Turbulent mixing through the same face.
+float Mixing(int3 c, int a)
+{
+    if (Solid(c) || Solid(c + Axis[a])) return 0;
+    float k = min(_MixMax, 0.5 * (_EddyIn[Index(c)] + _EddyIn[Index(c + Axis[a])]) * _Mix * _DeltaTime);
+    return k * (_Read1f[Index(c)] - _Read1f[Index(c + Axis[a])]);
+}
+
+[numthreads(8, 8, 8)]
+void Transport(int3 id : SV_DispatchThreadID)
+{
+    int i = Index(id);
+    if (Solid(id)) { _Write1f[i] = 0; return; }
+    float q = _Read1f[i];
+    [unroll] for (int a = 0; a < 3; a++) q += Flux(id - Axis[a], a) - Flux(id, a) + Mixing(id - Axis[a], a) - Mixing(id, a);
+    _Write1f[i] = max(0, q) * _Keep;
+}
+
+// ---- Flow kept on the faces all the time (staggered grid). Positions are in cells, cell centres at whole numbers.
+bool Open(int3 c, int a) { return !Solid(c) && !Solid(c + Axis[a]); }
+
+// Flow component a at a point. Faces inside a wall are left out, so air slides along walls; a face on the wall counts as 0.
+float FaceAt(float3 p, int a)
+{
+    p = clamp(p - 0.5 * Axis[a], 0, _Size.xyz - 1.001);
+    int3 c = (int3)p; float3 f = p - c; float sum = 0, total = 0;
+    [unroll] for (int k = 0; k < 8; k++)
+    {
+        int3 o = int3(k & 1, (k >> 1) & 1, (k >> 2) & 1), q = min(c + o, (int3)_Size.xyz - 1);
+        float3 w3 = lerp(1 - f, f, (float3)o);
+        float w = Solid(q) && Solid(q + Axis[a]) ? 0 : w3.x * w3.y * w3.z;
+        sum += _Face[Index(q)][a] * w; total += w;
+    }
+    return total > 0 ? sum / total : 0;
+}
+float3 FlowAt(float3 p) { return float3(FaceAt(p, 0), FaceAt(p, 1), FaceAt(p, 2)); }
+
+float3 Origin(int3 id, int a)
+{
+    if (!Open(id, a)) return -1;
+    float3 p = id + 0.5 * Axis[a];
+    float3 mid = p - 0.5 * _DeltaTime * FlowAt(p);          // midpoint rule
+    float3 d = -_DeltaTime * FlowAt(mid);
+    int n = (int)clamp(ceil(max(abs(d.x), max(abs(d.y), abs(d.z))) * 2), 1, 16);
+    float3 stepBack = d / n;
+    bool stop = false;
+    [loop] for (int i = 0; i < n && !stop; i++)
+    {
+        float3 q = p + stepBack;
+        stop = Solid((int3)floor(q + 0.5));
+        if (!stop) p = q;
+    }
+    return p;
+}
+
+[numthreads(8, 8, 8)]
+void AdvectFaces(int3 id : SV_DispatchThreadID)
+{
+    float3 x = Origin(id, 0), y = Origin(id, 1), z = Origin(id, 2);
+    _Write3f[Index(id)] = _Keep * float3(x.x < 0 ? 0 : FaceAt(x, 0), y.x < 0 ? 0 : FaceAt(y, 1), z.x < 0 ? 0 : FaceAt(z, 2));
+}
+
+float Shake(int3 c) // -1..1
+{
+    uint h = (uint)c.x * 73856093u ^ (uint)c.y * 19349663u ^ (uint)c.z * 83492791u ^ (uint)_Step * 2654435761u;
+    h ^= h >> 16; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
+    return (h & 0xffff) / 32767.5 - 1;
+}
+
+// Hot gas rises with g dT/T. _Read1f = temperature above ambient, _Lift = g dt in cells.
+[numthreads(8, 8, 8)]
+void LiftFaces(int3 id : SV_DispatchThreadID)
+{
+    float3 f = _Face[Index(id)];
+    if (Open(id, 1))
+    {
+        float t = 0.5 * (_Read1f[Index(id)] + _Read1f[Index(id + Axis[1])]);
+        f.y += _Lift * t / (_AmbientK + t);
+    }
+    // small sideways shaking of hot gas, so the column can start to swirl as a real one does
+    float hot = _Read1f[Index(id)], push = _Noise * _Lift * hot / (_AmbientK + hot);
+    if (Open(id, 0)) f.x += push * Shake(id);
+    if (Open(id, 2)) f.z += push * Shake(id + int3(91, 7, 53));
+    _Write3f[Index(id)] = f;
+}
+
+// Red-black over-relaxation for the pressure: same equation as Scrawk's Jacobi step, far fewer rounds.
+int _Parity;
+float _Omega;
+RWStructuredBuffer<float> _PressureRW;
+[numthreads(8, 8, 8)]
+void Relax(int3 id : SV_DispatchThreadID)
+{
+    if (((id.x + id.y + id.z) & 1) != _Parity || Solid(id)) return;
+    int i = Index(id); float sum = 0, n = 0;
+    [unroll] for (int a = 0; a < 3; a++)
+    {
+        if (!Solid(id + Axis[a])) { sum += _PressureRW[Index(id + Axis[a])]; n++; }
+        if (!Solid(id - Axis[a])) { sum += _PressureRW[Index(id - Axis[a])]; n++; }
+    }
+    if (n > 0) _PressureRW[i] += _Omega * ((sum - _Leftover[i].x) / n - _PressureRW[i]);
+}
+
+// Smagorinsky: mixing = (Cs)^2 |S| with lengths in cells.
+float3 CellFlow(int3 c)
+{
+    if (Solid(c)) return 0;
+    return 0.5 * (_Face[Index(c)] + float3(_Face[Index(c - Axis[0])].x, _Face[Index(c - Axis[1])].y, _Face[Index(c - Axis[2])].z));
+}
+[numthreads(8, 8, 8)]
+void Eddy(int3 id : SV_DispatchThreadID)
+{
+    if (Solid(id)) { _Write1f[Index(id)] = 0; return; }
+    float3 here = CellFlow(id), g[3];
+    [unroll] for (int a = 0; a < 3; a++)
+    {
+        float3 hi = Solid(id + Axis[a]) ? here : CellFlow(id + Axis[a]), lo = Solid(id - Axis[a]) ? here : CellFlow(id - Axis[a]);
+        g[a] = 0.5 * (hi - lo);
+    }
+    float xy = g[0].y + g[1].x, xz = g[0].z + g[2].x, yz = g[1].z + g[2].y;
+    float s2 = 2 * (g[0].x * g[0].x + g[1].y * g[1].y + g[2].z * g[2].z) + xy * xy + xz * xz + yz * yz;
+    _Write1f[Index(id)] = _Cs * _Cs * sqrt(s2);
+}
+
+float Mixed(int3 id, int a)
+{
+    float f = _Face[Index(id)][a], sum = 0;
+    if (!Open(id, a)) return f;
+    float k = min(_MixMax, 0.5 * (_EddyIn[Index(id)] + _EddyIn[Index(id + Axis[a])]) * _DeltaTime);
+    [unroll] for (int b = 0; b < 3; b++)
+    {
+        int3 hi = id + Axis[b], lo = id - Axis[b];
+        if (!(Solid(hi) && Solid(hi + Axis[a]))) sum += _Face[Index(hi)][a] - f;
+        if (!(Solid(lo) && Solid(lo + Axis[a]))) sum += _Face[Index(lo)][a] - f;
+    }
+    return f + k * sum;
+}
+
+[numthreads(8, 8, 8)]
+void MixFaces(int3 id : SV_DispatchThreadID)
+{
+    _Write3f[Index(id)] = float3(Mixed(id, 0), Mixed(id, 1), Mixed(id, 2));
+}
