@@ -1,5 +1,5 @@
-param([switch]$Quick, [switch]$Map, [switch]$NoBuild)
-$mode = if ($Map) {"-map"} elseif ($Quick) {"-quick"}; $file = if ($Map) {"map"} elseif ($Quick) {"quick"} else {"report"}
+param([switch]$Quick, [switch]$Map, [switch]$Zones, [switch]$NoBuild)
+$mode = if ($Zones) {"-zones"} elseif ($Map) {"-map"} elseif ($Quick) {"-quick"}; $file = if ($Zones) {"zones"} elseif ($Map) {"map"} elseif ($Quick) {"quick"} else {"report"}
 # Builds SmokeLab, runs its self test, prints the report. Unity Hub must be open (license).
 $p = $PSScriptRoot
 if (-not $NoBuild) {

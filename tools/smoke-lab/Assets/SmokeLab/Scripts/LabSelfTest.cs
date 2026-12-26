@@ -10,7 +10,7 @@ namespace SmokeLab
     /// <summary>SmokeLab.exe -selftest folder : numbers to report.txt, pictures, then quit.</summary>
     public sealed class LabSelfTest : MonoBehaviour
     {
-        string _dir, _file = "report.txt"; bool _quick, _map; readonly StringBuilder _log = new StringBuilder();
+        string _dir, _file = "report.txt"; bool _quick, _map, _zones; readonly StringBuilder _log = new StringBuilder();
         FireCurve _fire;
         // NBSIR 82-2520 (1982): test, cell m, door width m, fire kW, outside K, measured outflow kg/s; then on the door
         // centre line height m, speed m/s (out +), temperature C (tables from github.com/firemodels/exp).
@@ -34,6 +34,7 @@ namespace SmokeLab
             var t = g.AddComponent<LabSelfTest>(); t._dir = args[i + 1]; t._quick = Array.IndexOf(args, "-quick") > 0;
             t._map = Array.IndexOf(args, "-map") > 0;
             if (t._quick) t._file = "quick.txt"; if (t._map) t._file = "map.txt";
+            t._zones = Array.IndexOf(args, "-zones") > 0; if (t._zones) t._file = "zones.txt";
         }
 
         void Say(string s) { _log.AppendLine(s); File.WriteAllText(Path.Combine(_dir, _file), _log.ToString()); }
@@ -44,7 +45,7 @@ namespace SmokeLab
             yield return null;
             var app = FindAnyObjectByType<LabApp>();
             var s = app.shaders;
-            app.paused = true;
+            app.paused = true; app.bigFire = false; // the older tests use the slow chair fire
             Say($"GPU {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, Unity {Application.unityVersion}");
             _fire = new FireCurve(app.fireData.text);
             if (_quick)
@@ -57,6 +58,7 @@ namespace SmokeLab
                     }
                 Say("done"); Application.Quit(); yield break;
             }
+            if (_zones) { yield return ZoneTests(app); Say("done"); Application.Quit(); yield break; }
             if (_map) { yield return MapTests(app); Say("done"); Application.Quit(); yield break; }
             app.ShowMap(false);
             foreach (int scale in new[] { 1, 2 })
@@ -190,6 +192,68 @@ namespace SmokeLab
             mass *= Math.Pow(l.Cell, 3);
             Say($"  {sim.Time,4:0}s | " + string.Join(" | ", Array.ConvertAll(l.Zones, z => $"{z.Id.Substring(2)} {sum[z.Region] / n[z.Region]:0.#} max {max[z.Region]:0.##}")) +
                 $" | kept {100 * mass / sim.InjectedMg:0.0}% | bad {bad} | worst pile-up {sim.WorstPileUp():0.000}/s");
+        }
+
+        IEnumerator ZoneTests(LabApp app)
+        {
+            // made-up smoke with a known answer
+            var l = FloorMap.Load(app.map.text, 0.1f, "z_storage_303"); var zs = new ZoneSmoke(l);
+            float at10 = 0.3f / RoomSmokeSim.ExtinctionPerMg; int north = Array.FindIndex(l.Zones, z => z.Id == "z_corr_n");
+            void Made(string name, Func<float, float> mg, float wantD, float wantY)
+            {
+                var c = new float[l.Count];
+                for (int i = 0; i < c.Length; i++) if (l.Region[i] == l.Zones[north].Region) c[i] = mg((i / l.Nx % l.Ny - 0.5f) * l.Cell);
+                zs.Compute(c); float d = zs.Density[north], y = zs.LayerY[north]; bool others = true;
+                for (int k = 0; k < l.Zones.Length; k++) if (k != north && zs.Density[k] != 0) others = false;
+                bool ok = Mathf.Abs(d - wantD) < 0.02f && Mathf.Abs(y - wantY) < 0.06f && others;
+                Say($"{(ok ? "ok  " : "FAIL")} {name}: density {d:0.00} (want {wantD:0.00}), layer {y:0.00} m (want {wantY:0.00})");
+            }
+            Made("no smoke", h => 0, 0, 2.6f);
+            Made("even smoke, see 10.1 m", h => at10 * 0.99f, 0.30f, 2.6f);
+            Made("even smoke, see 9.9 m", h => at10 * 1.01f, 0.30f, 0.3f);
+            Made("even smoke, see 1 m", h => at10 * 10, 0.97f, 0.3f);
+            Made("thick layer above 1.5 m", h => h > 1.5f ? at10 * 10 : 0, 1 - Mathf.Pow(0.7f, 10 * 1.1f / 2.6f), 1.5f);
+            Made("thick layer above 2.4 m", h => h > 2.4f ? at10 * 10 : 0, 1 - Mathf.Pow(0.7f, 10 * 0.2f / 2.6f), 2.4f);
+            yield return null;
+            foreach (var (cell, skip) in new[] { (0.2f, 120f), (0.1f, 120f), (0.2f, 0f) }) { ZoneRun(app, cell, skip); yield return null; }
+            app.bigFire = true; app.ShowMap(true); app.SetDoors(new bool[5]);
+            for (int t = 1; t <= 100; t++)
+            {
+                for (int k = 0; k < 20; k++) app.Sim.Step(LabApp.Dt);
+                if (t == 38) app.SetDoors(Array.ConvertAll(app.Sim.Layout.Doors, d => d.Id == "e_303_door"));
+                if (t == 70 || t == 100) { yield return new WaitForSeconds(0.7f); yield return Shot($"zones_{t:000}s.png"); }
+            }
+        }
+
+        /// <summary>Team timetable: 303 opens 38 s after ignition, all other doors shut.</summary>
+        void ZoneRun(LabApp app, float cell, float skip)
+        {
+            var l = FloorMap.Load(app.map.text, cell, "z_storage_303"); var zs = new ZoneSmoke(l);
+            using var sim = new RoomSmokeSim(app.shaders, l) { Fire = new FireCurve(app.fireData.text) { Skip = skip } };
+            sim.SetDoors(new bool[l.Doors.Length]);
+            Say($"\n[zones, {cell:0.0} m] fire from second {skip:0}. density / layer m");
+            int n = l.Zones.Length; var last = new float[n]; var jump = new float[n]; var flips = new int[n]; var smoky = new int[n]; var low = new int[n]; double ms = 0;
+            var lastD = new float[n]; var jumpD = new float[n];
+            for (int k = 0; k < n; k++) last[k] = 2.6f;
+            for (int s = 1; s <= 200; s++)
+            {
+                for (int k = 0; k < 20; k++) sim.Step(LabApp.Dt);
+                if (s == 38) sim.SetDoors(Array.ConvertAll(l.Doors, d => d.Id == "e_303_door"));
+                var c = sim.ReadSmoke(); var w = Stopwatch.StartNew(); zs.Compute(c); ms += w.Elapsed.TotalMilliseconds;
+                for (int k = 0; k < n; k++)
+                {
+                    float y = zs.LayerY[k], d = zs.Density[k];
+                    jump[k] = Mathf.Max(jump[k], Mathf.Abs(y - last[k])); if (y < 1.65f != last[k] < 1.65f) flips[k]++;
+                    jumpD[k] = Mathf.Max(jumpD[k], Mathf.Abs(d - lastD[k]));
+                    if (d >= 0.3f && smoky[k] == 0) smoky[k] = s; if (y < 1.65f && low[k] == 0) low[k] = s;
+                    last[k] = y; lastD[k] = d;
+                }
+                if (s == 20 || s == 40 || s == 60 || s == 70 || s == 80 || s == 100 || s == 150 || s == 200)
+                    Say($"  {s,3} s | " + string.Join(" | ", Array.ConvertAll(new[] { 8, 2, 1, 5, 0 }, k => $"{l.Zones[k].Id.Substring(2)} {zs.Density[k]:0.00}/{zs.LayerY[k]:0.00}")));
+            }
+            foreach (int k in new[] { 8, 2, 1, 5, 0, 6 })
+                Say($"   {l.Zones[k].Id}: density 0.3 at {smoky[k]} s, layer under 1.65 m at {low[k]} s, crossed 1.65 m {flips[k]} times; largest change in 1 s: density {jumpD[k]:0.00}, layer {jump[k]:0.00} m");
+            Say($"   two numbers for {n} zones made in {ms / 200:0.0} ms");
         }
 
         IEnumerator Shot(string file)

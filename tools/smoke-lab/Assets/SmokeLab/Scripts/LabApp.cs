@@ -15,7 +15,8 @@ namespace SmokeLab
         public int speed = 1;
         public bool paused;
 
-        CoarseSmoke _coarse;
+        ZoneSmoke _zones;
+        public bool bigFire = true; // start with the chair already burning (second 120 of the test)
         GameObject _building, _fire;
         GameObject[] _leaves;
         public bool useMap = true;
@@ -40,8 +41,8 @@ namespace SmokeLab
         {
             Sim?.Dispose();
             var layout = useMap ? FloorMap.Load(map.text, 0.1f, _fireZone) : new RoomLayout(2); // 0.1 m cells
-            Sim = new RoomSmokeSim(shaders, layout) { Fire = new FireCurve(fireData.text) };
-            _coarse = new CoarseSmoke(layout);
+            Sim = new RoomSmokeSim(shaders, layout) { Fire = new FireCurve(fireData.text) { Skip = bigFire ? 120 : 0 } };
+            _zones = new ZoneSmoke(layout);
             _debt = 0;
             if (_building != null) Destroy(_building);
             _building = new GameObject("building");
@@ -87,11 +88,11 @@ namespace SmokeLab
             if (!_reading && Time.unscaledTime > _nextRead)
             {
                 _reading = true; _nextRead = Time.unscaledTime + 0.25f;
-                var asked = _coarse;
+                var asked = _zones;
                 AsyncGPUReadback.Request(Sim.Smoke, r =>
                 {
                     _reading = false;
-                    if (r.hasError || this == null || asked != _coarse) return;
+                    if (r.hasError || this == null || asked != _zones) return;
                     asked.Compute(r.GetData<float>().ToArray());
                 });
             }
@@ -178,12 +179,16 @@ namespace SmokeLab
             for (int k = 0; k < l.Doors.Length; k++)
                 if (GUILayout.Button($"{l.Doors[k].Name} 문 {(Sim.DoorOpen[k] ? "닫기" : "열기")}", GUILayout.Height(30)))
                 { var open = (bool[])Sim.DoorOpen.Clone(); open[k] = !open[k]; SetDoors(open); }
+            GUILayout.BeginHorizontal();
             if (GUILayout.Button(Sim.SourceOn ? "불 끄기" : "불 켜기", GUILayout.Height(30))) Sim.SourceOn = !Sim.SourceOn;
             if (GUILayout.Button(speed == 1 ? "4배속" : "보통 속도", GUILayout.Height(30))) speed = speed == 1 ? 4 : 1;
+            GUILayout.EndHorizontal(); GUILayout.BeginHorizontal();
             if (GUILayout.Button(paused ? "계속" : "잠깐 멈춤", GUILayout.Height(30))) paused = !paused;
             if (GUILayout.Button("처음부터", GUILayout.Height(30))) Restart();
+            GUILayout.EndHorizontal();
+            if (GUILayout.Button(bigFire ? "불: 이미 활활 타는 의자" : "불: 천천히 커지는 의자", GUILayout.Height(30))) { bigFire = !bigFire; Restart(); }
             if (GUILayout.Button(useMap ? "방 두 개로 바꾸기" : "3층 지도로 바꾸기", GUILayout.Height(30))) ShowMap(!useMap);
-            GUILayout.Label(string.Join("\n", Sim.Layout.Zones.Select(z => Row(z.Name, z.Region))));
+            GUILayout.Label("방마다 두 숫자: 짙기(0~1), 연기층 높이\n" + string.Join("\n", Sim.Layout.Zones.Select((z, k) => Row(z.Name, k))));
             GUILayout.Label("화면 드래그: 돌려 보기\n휠: 가까이/멀리");
             GUILayout.EndArea();
             var tag = new GUIStyle(GUI.skin.box) { fontSize = 13, alignment = TextAnchor.MiddleCenter, padding = new RectOffset(), clipping = TextClipping.Overflow, wordWrap = false };
@@ -200,10 +205,10 @@ namespace SmokeLab
             }
         }
 
-        string Row(string name, int region)
+        string Row(string name, int k)
         {
-            float mg = _coarse.RegionMean(region), k = mg * RoomSmokeSim.ExtinctionPerMg;
-            return $"{name}: " + (k < 0.1f ? "잘 보임" : $"약 {3f / k:0.0}m까지 보임");
+            float y = _zones.LayerY[k];
+            return $"{name}: {_zones.Density[k]:0.00}, " + (y >= Sim.Layout.Zones[k].Height - 0.05f && _zones.Density[k] < ZoneSmoke.DensityThere ? "층 없음" : $"{y:0.0}m") + (y < 1.65f ? "  숙이기" : "");
         }
 
         void OnDestroy() => Sim?.Dispose();

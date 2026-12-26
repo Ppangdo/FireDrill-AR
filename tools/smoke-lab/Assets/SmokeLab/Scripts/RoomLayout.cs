@@ -26,9 +26,9 @@ namespace SmokeLab
         };
         public Zone[] Zones =
         {
-            new Zone { Id = "A", Name = "왼쪽 방", Region = RoomA, Middle = new Vector2(3f, 4.2f) },
-            new Zone { Id = "corridor", Name = "복도", Region = Corridor, Middle = new Vector2(6.4f, 1.1f) },
-            new Zone { Id = "B", Name = "오른쪽 방", Region = RoomB, Middle = new Vector2(9.4f, 4.2f) },
+            new Zone { Id = "A", Name = "왼쪽 방", Region = RoomA, Height = 2.8f, Middle = new Vector2(3f, 4.2f) },
+            new Zone { Id = "corridor", Name = "복도", Region = Corridor, Height = 2.8f, Middle = new Vector2(6.4f, 1.1f) },
+            new Zone { Id = "B", Name = "오른쪽 방", Region = RoomB, Height = 2.8f, Middle = new Vector2(9.4f, 4.2f) },
         };
         public float FloorTop = PlanCell; // height of the floor surface above cell 0
         public bool[] WallPlan;           // columns with a wall to draw (maps only)
