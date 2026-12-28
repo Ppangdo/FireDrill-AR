@@ -1,10 +1,11 @@
-# 계층 사이 인터페이스 (확정안 v1.2)
+# 계층 사이 인터페이스 (확정안 v1.3)
 
 계층 L1~L6은 이 문서의 경계로만 맞닿는다. 이 문서와 계층 명세서가 다르면 **이 문서가 맞다**.
 
 - **12/11 초안 → 확정안 v1**: 계층 명세서 6개의 "인터페이스 변경 요청" 64건을 모아 정했다. 요청마다 어떻게 처리했는지는 맨 끝 "요청 처리 결과"에 있다.
 - **12/12 v1.1**: 계층 명세서를 v1에 맞춘 뒤 L2·L5·L6에 남은 작은 차이 13건을 정했다. 맨 끝 "v1.1에서 정한 것"에 있다.
 - **12/17 v1.2**: 계층 명세서끼리 같은 응답을 다르게 적은 곳과 빈 곳 21건을 정하고, 계층 명세서 본문도 같이 고쳤다. 맨 끝 "v1.2에서 정한 것"에 있다.
+- **12/28 v1.3**: 문 상태 확인을 손잡이 버튼에서 "문 앞에서 기다리기"로 바꿨다(D3). 맨 끝 "v1.3에서 정한 것"에 있다.
 - **사람 승인 전**이다. 승인되면 계약 파일(`contracts/schemas/`, `Core/Contracts/`, `Runtime/Contracts/`, `server/app/schemas.py`)로 옮기고, 이 문서는 그 파일들의 설명이 된다.
 - "있음"은 지금 저장소 코드에 있는 것이고, "새로"는 만들 것이다.
 - 수치는 코드에 쓰지 않는다. 설정 키 이름만 적고, 키 목록은 맨 끝 표에 있다.
@@ -258,12 +259,12 @@ readonly struct Intent {
 | `towel` | `Grab(o_)` 뒤 `TowelToggle` | PICKUP, TOWEL_EQUIP | 버튼의 Grab은 대기를 걸지 않아 `TowelToggle`이 버려지지 않는다. 버튼의 `TowelToggle`은 **켜기만** 한다(두 번째 누름이 벗기지 않음) |
 | `faucet` | `Use(o_, HoldSeconds=held_s)` | TOWEL_WET (수건을 들고 있을 때) | 수건이 없으면 `rejected: no_towel` |
 | `phone`, `document`, `bag` | `Grab(o_)` | PICKUP. essential은 `runtime.json`의 kind별 값 | |
-| 문 손잡이 (`e_`) | `HandleCheck(e_, HoldSeconds=held_s)` | HANDLE_CHECK | |
+| 문 (`e_`) | 버튼 없음. 문 앞에서 기다리면 L5가 위치로 판단한다(I8). 교관 대신 누르기만 `HandleCheck(e_, HoldSeconds=null)` | HANDLE_CHECK | |
 | `window` | 쓰지 않음 (범위 밖). 버튼 짝과 대신 누르기 대상에서도 뺀다(422 `unknown_target`) | — | |
 
 - **볼륨 키와 시선 선택(있음)으로 내는 의도**: `TalkTo`(NPC), `Drop`, `Abort(By=Trainee, Reason=TraineeRequest)`.
 - **서버 중단(WS `abort`)**: L4가 `Abort(By=Staff 또는 System, Reason=WS reason)`로 바꿔 넣는다. 지금처럼 `GameFlow.Abort("staff")`를 바로 부르지 않는다. 그래서 학생 중단이 `staff`로 잘못 남는 문제(L5 4.6)가 사라진다.
-- **쓰지 않는 의도**: `ToggleDoor`. 실제 문은 학생이 연다. 문을 지나간 것은 L5가 위치로 판단한다(I8 DOOR_OPEN). 폰의 "통과 → ToggleDoor" 변환은 없앤다.
+- **쓰지 않는 의도**: `ToggleDoor`. 실제 문은 열어 둔다. 문을 지나간 것은 L5가 위치로 판단한다(I8 DOOR_OPEN). 폰의 "통과 → ToggleDoor" 변환은 없앤다.
 
 ## I8 이벤트 로그 (L5 → L4 → L2)
 
@@ -273,7 +274,7 @@ readonly struct Intent {
 
 | 이벤트 | 더하는 `data` 칸 |
 | --- | --- |
-| RUN_START | `floor_map_id`, `floor_map_version`, `scenario_id`, `checkable_edges`(손잡이 버튼이 있는 문 목록). 학생 번호는 넣지 않는다(D6) |
+| RUN_START | `floor_map_id`, `floor_map_version`, `scenario_id`, `checkable_edges`(상태를 확인할 수 있는 문 목록. v1.3부터 맵의 모든 문). 학생 번호는 넣지 않는다(D6) |
 | 조작 이벤트(ALARM_PRESSED, ELEVATOR_CALL, PICKUP, USE, TOWEL_EQUIP, TOWEL_WET, HANDLE_CHECK, EXTINGUISH) | `source`(`local`/`button`/`staff`), `press_id`, `dist_m`, `held_s`(button), `server_time`(button·staff) |
 | DOOR_OPEN | `source: "local"`, `checkable`(없으면 true로 읽음) |
 | ABORT | `by`(`trainee`/`staff`/`system`), `reason`(`trainee_request`/`staff_request`/`network`/`tracking_lost`) |
@@ -282,8 +283,13 @@ readonly struct Intent {
   - 머리가 문틀을 지나가는 순간 그 문이 엔진에서 **닫혀 있으면** 남긴다. run마다 한 번만 남긴다.
   - 불에 터져 열린 문이나 NPC가 연 문을 지나갈 때는 남기지 않는다.
   - 통과 판단은 Core `DoorCrossingDetector`(있음)가 한다.
-- **`checked_before`**: 같은 문의 HANDLE_CHECK가 `door_check.check_window_s` 안에 있었는가. 뜻은 그대로다.
-- **`checkable: false`**: 손잡이 버튼이 없는 문이다. 평가에서 뺀다(D2, D3).
+- **HANDLE_CHECK 조건 (v1.3)**:
+  - 닫힌 AR 문 앞에서 기다리면 L5가 남긴다. 문 중심에서 `doors.wait.radius_m` 안에 있고, 머리가 `doors.wait.max_move_m` 넘게 움직이지 않은 채 `doors.wait.hold_s`가 지난 때다. 어느 쪽에서 기다려도 된다.
+  - `hot`은 학생이 있는 구역 쪽 값이다. `source`는 `"local"`, `press_id`는 없다.
+  - 한 번 기다리는 동안 한 번만 남긴다. 문에서 물러났다가 다시 기다리면 다시 남긴다.
+  - 결과(뜨겁다, 뜨겁지 않다)는 그 자리에서 화면과 소리로 알려 준다.
+- **`checked_before`**: 같은 문 앞에서 기다린 것이 `door_check.check_window_s` 안에 있었는가. 시간은 HANDLE_CHECK 시각이 아니라 **기다림이 끝난 시각**부터 잰다. 확인하고 문 앞에 더 서 있던 학생이 확인을 놓친 것으로 되지 않게 하려는 것이다. PC와 교관 대신 누르기는 HANDLE_CHECK 시각부터 잰다.
+- **`checkable: false`**: 평가에서 빼는 문이다. v1.3부터는 모든 문을 확인할 수 있어 새 로그에는 나오지 않는다. 예전 로그와 표준 로그를 읽으려고 칸은 남긴다.
 - **ABORT `network`를 남기는 때**:
   - 훈련 중 서버 연결이 `network.lost_abort_s` 넘게 끊기면 L5가 ABORT(system, network)로 끝낸다.
   - 그보다 짧게 끊기면 **멈추지 않고** 계속한다. 실제 건물에서는 학생이 계속 걷기 때문이다.
@@ -490,7 +496,7 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 - `TrackingHold`는 L5가 `ISpaceProvider.Ready`를 보고 스스로 건다. `AbortConfirm`만 L4가 `RequestPause`로 건다.
 
 - **`IFloorMapSource`**(있음): 그래프와 묶음에서 고른 시나리오를 그대로 준다. 템플릿과 합치는 `FloorMapScenario`는 폰에서 쓰지 않는다.
-- **`checkable_edges`**: L4가 I4의 `buttons`에서 손잡이 버튼(`target_id`가 `e_`)이 있는 문을 골라 넣는다.
+- **`checkable_edges`**: L4가 맵의 모든 문(`type: door`)을 넣는다(v1.3).
 - **run ID**: L4가 I12로 만든 `run_id`를 `RunContext`로 넘긴다.
 - **흐름 상태**:
   - Tutorial은 쓰지 않는다. 브리핑은 L4 화면이고, 확인하면 `Begin()`이 불린다.
@@ -532,6 +538,7 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 | `interact.button_handle_min_hold_s` | `Config/runtime.json` | 버튼 손잡이 확인 최소 누름 | L5 |
 | `items.spray_from_any_slot` | `Config/runtime.json` | 소화기가 가방에 있어도 분사 | L5 |
 | `doors.open_by`, `doors.crossing.*` | `Config/runtime.json` (`mobile_runtime.json`에서 옮김) | 문 통과 판단 | L5 |
+| `doors.wait.radius_m`, `.hold_s`, `.max_move_m` | `Config/runtime.json` | 문 앞에서 기다림 판단 (v1.3) | L5 |
 | `night.*` | `Config/mobile_runtime.json` | 밤 연출 기본값, 카메라 밝기 하한 | L4 |
 | `web.*` | 서버 (`/staff/ui-config`) | 교관 화면 갱신 주기, 경고 기준 | L6 |
 
@@ -686,3 +693,22 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 | 19 | 학생 번호 범위가 서버와 폰 설정에 따로 | `mobile_runtime.json` 하나 | I12 (L2, L4) |
 | 20 | 최근 누름 개수: L2 `staff.recent_presses`, L6 `web.recent_presses_n` | `web.recent_presses_n` | I11 (L2) |
 | 21 | v1.1의 `ambiguous`, `closed_by`(목록), close 응답·`run_not_active`, ui-config의 `buttons`, `RequestPause`, `NetworkConnected`가 본문에 없음. `window`와 손잡이 없는 문의 처리, 재전송 조건(409·429)도 다름 | 본문에 넣음 | L2~L6 |
+
+## v1.3에서 정한 것 (12/28 사용자 결정)
+
+문에 버튼을 붙이지 않는다. 실제 문은 열어 두고, AR로 닫힌 문을 보인다.
+
+| 학생이 한 일 | 뜻 | 남는 이벤트 |
+| --- | --- | --- |
+| AR 문 앞에서 기다림 | 문 상태를 확인함 | HANDLE_CHECK |
+| 문을 지나감 | 문을 열고 감 | DOOR_OPEN (지금 규칙 그대로) |
+
+| # | 바뀌는 것 | 반영 위치 |
+| --- | --- | --- |
+| 1 | HANDLE_CHECK를 L5가 위치로 남긴다. 손잡이 버튼과 `interact.button_handle_min_hold_s`는 쓰지 않는다 | I7, I8 (L5) |
+| 2 | `checkable_edges`는 맵의 모든 문이다. 그래서 **확인하지 않고 지나간 문은 모두 감점 대상**이 된다. 예전에는 버튼이 있는 문만 셌다 | I8, I14 (L4, L5) |
+| 3 | 폰은 닫힌 문을 AR 문짝으로 그리고, 지나가면 열린 모습으로 바꾼다. 윤곽은 안전 층에 그대로 그린다 | L4 4.7 |
+| 4 | 문 손잡이 버튼 1~2개가 필요 없다 | L3 |
+| 5 | 이벤트 모양, 평가 식, 표준 로그 6종의 기대값은 그대로다 | I8, I9 |
+
+**시작값 (제안, 현장에서 재고 조정)**: `doors.wait.radius_m` 1.0, `doors.wait.hold_s` 2.0, `doors.wait.max_move_m` 0.3. 거리만 보면 문으로 걸어가는 학생도 1 m 안에 1초쯤 머물러 확인한 것이 된다. 그래서 거의 멈춰 있는지도 본다.

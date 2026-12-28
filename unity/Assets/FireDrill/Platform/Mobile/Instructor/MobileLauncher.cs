@@ -105,7 +105,7 @@ namespace FireDrill.Platform.Mobile.Instructor
                 useRegistered = false;
                 chooseError = null;
                 cache.Choose(floorMapId, version, downloaded.Scenario.Id);
-                Debug.Log($"[FireDrill] map chosen: {floorMapId} v{version}, checkable doors {downloaded.Bundle.CheckableEdges.Count}");
+                Debug.Log($"[FireDrill] map chosen: {floorMapId} v{version}");
             }
             catch (FloorMapException e)
             {
@@ -332,7 +332,7 @@ namespace FireDrill.Platform.Mobile.Instructor
             string notes = bundle.Notes.Count > 0 ? "\n\n참고:\n- " + string.Join("\n- ", bundle.Notes) : "";
             return $"{bundle.Name} v{map.Version} ({map.FloorMapId})\n" +
                    $"구역 {map.Zones.Count}개, 문 {map.Edges.Count(e => e.Type == EdgeType.Door)}개, 물건 {map.Objects.Count}개, A-B {map.Anchors.BaselineM:F2} m\n" +
-                   $"버튼 {bundle.Buttons.Count}개 (손잡이 버튼이 있는 문 {bundle.CheckableEdges.Count}개)\n" +
+                   $"버튼 {bundle.Buttons.Count}개\n" +
                    $"시나리오: {downloaded.Scenario.Title ?? downloaded.Scenario.Id}, 불 {downloaded.Graph.Zone(downloaded.Scenario.Fire.OriginZone).Name}\n" +
                    $"\n정렬할 바닥 모서리\nA: {map.Anchors.A.Note}\nB: {map.Anchors.B.Note}" + notes;
         }

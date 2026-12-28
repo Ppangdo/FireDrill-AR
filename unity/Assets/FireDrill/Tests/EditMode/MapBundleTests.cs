@@ -46,7 +46,8 @@ namespace FireDrill.Tests
             Assert.AreEqual("s_demo_fire", b.Scenario.Id);
             Assert.AreEqual(b.Map.BuildingId, b.Graph.Data.BuildingId);
             Assert.AreEqual(3, b.Buttons.Count);
-            CollectionAssert.AreEqual(new[] { "e_301_door" }, b.CheckableEdges, "two buttons on one door are one door");
+            CollectionAssert.AreEqual(new[] { "e_301_door", "e_302_door", "e_303_door", "e_stair_b", "e_stair_a" }, b.CheckableEdges,
+                                      "every door, no openings, whatever the buttons are");
             CollectionAssert.IsEmpty(b.Notes);
         }
 

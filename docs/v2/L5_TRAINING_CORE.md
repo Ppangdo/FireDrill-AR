@@ -14,7 +14,7 @@ L5는 훈련 엔진(화재·연기·NPC·흐름), 이벤트 기록, 평가기다
 - **훈련 수명(I14)**: `ITrainingLifecycle`을 구현한다. 맵·시나리오를 준비하고(`Prepare`), run을 시작하고(`Begin`), 다음 학생을 위해 처음 상태로 돌린다(`ResetForNextRun`).
 - **의도 처리(I7)**: L4가 올린 `Intent`를 받아 기물·문·NPC의 상태를 바꾸고 이벤트를 남긴다. 처리 결과를 `IntentHandled`로 알린다. L4는 이 결과로 I6 ack를 보낸다.
 - **출처 기록**: 의도의 출처(`Local`/`Button`/`Staff`)를 이벤트 `data.source`에 남긴다. 버튼·대신 누르기면 `press_id`, 그리고 머리와 대상 사이 거리 `dist_m`도 남긴다.
-- **문 통과 판정**: 실제 문에는 센서가 없다. 머리가 닫힌 문의 문틀을 지나가면 DOOR_OPEN을 남긴다. 손잡이 버튼이 없는 문은 `checkable: false`로 남겨 평가에서 뺀다.
+- **문 통과 판정**: 실제 문에는 센서가 없다. 머리가 닫힌 문의 문틀을 지나가면 DOOR_OPEN을 남긴다. 닫힌 문 앞에서 기다리면 HANDLE_CHECK를 남긴다(INTERFACES v1.3). 모든 문을 평가한다.
 - **흐름**: RUN_START → PreFire → Fire → RUN_END. 화재, 단서, NPC를 돌린다.
 - **중단**: ABORT에 `by`와 `reason`을 남긴다. 추적 상실과 서버 연결 상실이 설정 시간을 넘으면 스스로 중단한다(D7).
 - **평가(I9)**: 이벤트 로그만으로 평가 결과를 만든다. D2의 버튼 전환을 반영한다.
@@ -209,6 +209,12 @@ readonly struct IntentResult {
 | `source` | `"local"` (위치로 판정) |
 
 4. 남긴 뒤 문을 연 상태로 바꾼다(화면의 문, `FireDirector.SetDoor`). 실제로 닫았는지는 알 수 없으므로 run 끝까지 열린 것으로 본다. DOOR_CLOSE는 남기지 않는다(10.2 U4).
+
+**문 앞에서 기다리기 (INTERFACES v1.3, 12/28)**: `crossing`일 때 `DoorPassage`가 닫힌 문마다 함께 본다.
+- 머리가 문 중심에서 수평으로 `doors.wait.radius_m` 안에 있고, 처음 자리에서 `doors.wait.max_move_m` 넘게 움직이지 않은 채 `doors.wait.hold_s`가 지나면 HANDLE_CHECK `{edge, hot, source: "local", dist_m}`을 남긴다. 여러 문이 걸리면 가장 가까운 문 하나만 본다.
+- 한 번 기다리는 동안 한 번만 남긴다. 확인한 뒤 반경 안에 있는 동안에는 확인 시각을 계속 지금으로 갱신한다. `checked_before`는 이 시각부터 잰다.
+- 일시정지 중이거나 Ready가 false면 세지 않고 처음부터 다시 잰다.
+- 4.3의 문 손잡이 버튼 줄과 `interact.button_handle_min_hold_s`는 이제 쓰지 않는다. 교관 대신 누르기의 `HandleCheck`(null)는 그대로 받는다.
 
 **`toggle`일 때** (PC, 시험): 지금 `DoorInteractions.Toggle`이 그대로 DOOR_OPEN/CLOSE를 남긴다. `checkable`은 `checkable_edges`가 비어 있으면 남기지 않는다(없으면 true로 읽는다). PC는 모든 문에서 H로 확인할 수 있다.
 
@@ -536,7 +542,7 @@ L5는 L4 없이 시험한다. 폰·버튼·서버가 없어도 된다.
 | U3 | **`door_check.check_window_s` 값.** 손잡이 버튼 → 실제 문 열기 → 문틀 통과까지 걸리는 시간이 지금 값 안에 드는지 모른다 | 현장에서 3명 이상 재고 정한다. 바꾸면 평가 기준 변경이라 승인 필요 | 사람 |
 | U4 | **통과한 문을 계속 열린 것으로 볼지.** 실제로 닫아도 알 수 없다. 열린 것으로 보면 연기가 더 퍼진다(나쁜 쪽으로 안전) | 열린 것으로 본다. DOOR_CLOSE 없음 | 사람 |
 | U5 | ~~서버 연결이 끊길 때~~ | **결정됨**: 멈추지 않고 `network.lost_abort_s`를 넘으면 중단(INTERFACES I8, 4.7) | — |
-| U6 | **뜨거운 문인데 손잡이 버튼이 없는 경우.** D2대로면 평가에서 빠지므로 뜨거운 문을 열어도 감점이 없다 | D2대로 뺀다. 시나리오를 만들 때(L1) 발화 쪽 문에는 버튼을 두도록 안내한다 | 사람 |
+| U6 | **뜨거운 문인데 손잡이 버튼이 없는 경우.** D2대로면 평가에서 빠지므로 뜨거운 문을 열어도 감점이 없다 | **끝남(12/28)**: 문에 버튼이 없고 모든 문을 평가한다(INTERFACES v1.3) | 끝남 |
 | U7 | **NPC가 연 문.** NPC가 연 문은 DOOR_OPEN이 없다. 가상 NPC가 연 실제 문을 학생이 열고 지나가도 기록되지 않는다 | 그대로 둔다. 폰 시나리오에서 NPC가 문을 여는 동선을 만들지 않는다 | 사람 |
 | U8 | **`pc.faucet_hold_s`를 버튼에도 쓰는 것.** INTERFACES I7대로 버튼 수도도 이 값과 비교한다. 키 이름이 `pc.`라 폰에서 헷갈린다 | 값은 그대로 쓰고, 계약 파일로 옮길 때 `interact.faucet_hold_s`로 이름만 옮길지 정한다 | 사람 |
 

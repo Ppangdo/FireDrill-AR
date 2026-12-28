@@ -114,7 +114,7 @@ namespace FireDrill.Runtime
         public string FloorMapId { get; }
         public int FloorMapVersion { get; }
         public string ScenarioId { get; }
-        /// <summary>Doors with a handle button (target_id e_ in I4 buttons). Others log DOOR_OPEN checkable = false.</summary>
+        /// <summary>Doors the trainee can check by waiting in front of them: every door of the map (I14, v1.3).</summary>
         public IReadOnlyList<string> CheckableEdges { get; }
 
         public RunContext(string runId, int attempt, string floorMapId, int floorMapVersion, string scenarioId,

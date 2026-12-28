@@ -203,7 +203,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `towel` | `Grab(o_)` 뒤 같은 프레임에 `TowelToggle` | — (버튼의 `TowelToggle`은 켜기만, L5) |
 | `faucet` | `Use(o_, HoldSeconds = held_s)` | — (수건이 없으면 L5가 `rejected: no_towel`) |
 | `phone`, `document`, `bag` | `Grab(o_)` | — |
-| 문 `e_` (손잡이 버튼) | `HandleCheck(e_, HoldSeconds = held_s)` | — |
+| 문 `e_` (교관 대신 누르기만) | `HandleCheck(e_, HoldSeconds = null)` | 버튼은 없다. 학생의 확인은 L5가 위치로 판단한다(I8) |
 | `window`, 그 밖 | 없음(`unknown_target`) | — |
 
 - `HoldSeconds`에는 I6 `held_s`를 그대로 넣는다. 대신 누르기(`held_s: null`)는 null이다. 누르고 있기 검사는 L5가 한다. L4는 L5의 시간 설정을 읽지 않는다.
@@ -260,7 +260,8 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 4. UI | 안내, 선택지, "멈추세요" | 어둡게 하지 않는다 |
 
 - **버튼 기물 표지**: 실제 버튼 자리를 둘러싼 고리와 이름표(I4 `buttons[].label`). 가운데는 비워 실제 버튼을 가리지 않는다. 가상 기물 모델이 버튼 자리를 덮으면 그 모델을 `safety.button_clear_radius_m` 밖으로 옮겨 그린다(12/08 원인 ②: 가상 물건이 손과 실제 물체를 가림).
-- **문틀 윤곽**: 맵의 모든 `edges`(문, 통로)를 `safety.door_outline_width_m` 굵기로. 손잡이 버튼이 있는 문은 손잡이 자리에 표지를 더한다.
+- **문틀 윤곽**: 맵의 모든 `edges`(문, 통로)를 `safety.door_outline_width_m` 굵기로.
+- **AR 문짝** (12/28, D3): 실제 문은 열려 있으므로 엔진에서 닫힌 문은 가상 장면 층에 닫힌 문짝으로 그린다. 지나가거나 불에 터지면 열린 모습으로 바꾼다. 문 앞에서 기다려 나온 확인 결과(뜨겁다, 뜨겁지 않다)는 UI 층에 보인다. 문틀 윤곽은 문짝 위에 그대로 그린다.
 - 색과 굵기는 `safety.*` 설정이다. 밤이 아닐 때도 같은 층을 그린다(밝기만 다르다).
 - 밤 여부와 밝기는 시나리오 `lighting: {mode, camera_brightness}`(I3)가 정한다. 없으면 `night.*`를 쓴다.
 - 화면 흔들림은 쓰지 않는다(`SetShake`는 아무것도 하지 않는다, 지금과 같음).
@@ -281,7 +282,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
   - `anchors`에 `A`·`B`가 있음
   - Core `FloorMapConverter`로 만든 구역 그래프가 묶음의 `zone_graph`와 같음. 다르면 그 맵으로 훈련하지 않는다("맵 변환 불일치", 진단 로그에 차이)
   - `buttons[].target_id`가 맵에 있음. 없는 것은 버리고 알린다
-- `checkable_edges`(I14 `RunContext`, I8 RUN_START): `buttons` 가운데 `target_id`가 `e_`인 문을 모은다. L4가 만든다
+- `checkable_edges`(I14 `RunContext`, I8 RUN_START): 맵의 모든 문(`type: door`)이다. L4가 만든다
 - v1 묶음의 시나리오는 1개다. 그것을 쓴다. 지금의 템플릿 변환(`FloorMapScenario`)은 폰에서 쓰지 않는다. 시나리오가 실제 ID를 가리키기 때문이다(I3).
 - 저장한 버전은 바뀌지 않으므로(I3) 캐시는 버전마다 그대로 쓴다. 서버에 더 새 버전이 있으면 목록에 "새 버전 v○"을 보인다. 자동으로 바꾸지 않는다.
 - 버튼 짝은 버전에 들지 않아 버전이 그대로여도 바뀐다(I4). 캐시에 있는 버전을 고르면 서버에 묶음을 다시 물어 `buttons`만 새로 쓴다. 같은 버전인데 맵 내용이 다르면(서버 DB를 새로 만든 경우) 사진까지 다시 받는다. 서버에 닿지 않으면 저장된 것을 그대로 쓴다.
@@ -417,7 +418,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `mobile_runtime.door_crossing.*` | `runtime.json`의 `doors.crossing.*`로 옮김(L5) |
 | `mobile_runtime.handheld.touch_controls`, `.text_replace` | 손에 든 채 훈련하는 모드 제거 |
 | `mobile_runtime.diag.hand_sample_interval_s` | 손 제거 |
-| `mobile_input.handle_check_radius_m`, `.handle_hold_s`, `.observation_max_gap_s`, `.hand_max_age_s`, `.hand_ui_distance_m`, `.hand_interaction.*` | 손 제거. 손잡이 확인은 버튼 |
+| `mobile_input.handle_check_radius_m`, `.handle_hold_s`, `.observation_max_gap_s`, `.hand_max_age_s`, `.hand_ui_distance_m`, `.hand_interaction.*` | 손 제거. 문 확인은 L5가 위치로 판단 |
 | `hand_probe.json` 전체 | 손 실험 앱 제거 |
 | `mobile_instructor.json`, `mobile_probe.json`의 등록 전용 값 | 폰에서 맵을 만들지 않음. 현장 확인에 쓰는 값만 남긴다 |
 | `app_config.building_id`, `.scenario_id` (폰) | 맵 목록에서 고름. PC는 그대로 쓴다 |

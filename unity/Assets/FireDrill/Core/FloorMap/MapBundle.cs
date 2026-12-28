@@ -42,9 +42,8 @@ namespace FireDrill.Core
         /// <summary>What was left out (one Korean line each).</summary>
         public IReadOnlyList<string> Notes { get; private set; }
 
-        /// <summary>Doors with a handle button (I14 RunContext.checkable_edges, I8 RUN_START).</summary>
-        public IReadOnlyList<string> CheckableEdges =>
-            Buttons.Where(b => b.TargetId.StartsWith("e_")).Select(b => b.TargetId).Distinct().ToList();
+        /// <summary>Doors the trainee can check by waiting in front of them: every door (I14 RunContext.checkable_edges, I8 RUN_START).</summary>
+        public IReadOnlyList<string> CheckableEdges => Map.Edges.Where(e => e.Type == EdgeType.Door).Select(e => e.Id).ToList();
 
         /// <summary>A map id is a folder name in the cache and part of the request path.</summary>
         public static bool IsMapId(string id) => id != null && MapId.IsMatch(id);
