@@ -6,6 +6,7 @@
         "FireDrill.Runtime",
         "FireDrill.Platform.Mobile.Input",
         "FireDrill.Platform.Mobile.Display",
+        "FireDrill.Platform.Mobile.Maps",
         "Unity.InputSystem",
         "Unity.XR.ARFoundation",
         "Unity.XR.ARSubsystems",

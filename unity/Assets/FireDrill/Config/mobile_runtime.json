@@ -20,6 +20,9 @@
     "height_tolerance_m": 0.15,
     "require_door_confirm": true
   },
+  "maps": {
+    "keep_versions": 3
+  },
   "tracking": {
     "max_regain_jump_m": 0.5
   },

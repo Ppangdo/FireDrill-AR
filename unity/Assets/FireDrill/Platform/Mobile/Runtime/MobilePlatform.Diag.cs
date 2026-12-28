@@ -168,7 +168,7 @@ namespace FireDrill.Platform.Mobile
             if (world.HasValue)
             {
                 w = R(world.Value.position);
-                if (_alignment > 0)
+                if (Alignment > 0)
                 {
                     var b = _building.ToBuildingPose(world.Value);
                     cam = R(b.position);
@@ -178,7 +178,7 @@ namespace FireDrill.Platform.Mobile
             var flow = Boot?.Flow;
             return new System.Collections.Generic.Dictionary<string, object>
             {
-                ["alignment"] = _alignment,
+                ["alignment"] = Alignment,
                 ["tracking"] = world.HasValue,
                 ["ready"] = _space.Ready,
                 ["cam"] = cam,
@@ -215,7 +215,7 @@ namespace FireDrill.Platform.Mobile
         private void DiagRegain(float jumpM, bool kept)
         {
             _regainJumpM = float.IsNaN(jumpM) ? (float?)null : jumpM;
-            if (!kept) Diag?.Write("reject", new { Alignment = _alignment, How = $"regain jump {jumpM:0.00} m" });
+            if (!kept) Diag?.Write("reject", new { Alignment, How = $"regain jump {jumpM:0.00} m" });
         }
 
         private void DiagLoss(string why)
@@ -228,7 +228,7 @@ namespace FireDrill.Platform.Mobile
         {
             Diag?.Write("align", new
             {
-                Alignment = _alignment, Ok = ok, Status = status, A = R(a), B = R(b),
+                Alignment, Ok = ok, Status = status, A = R(a), B = R(b),
                 BaselineM = R(baseline), ExpectedM = R(expected), WalkedM = R(WalkedM),
             });
         }
@@ -237,10 +237,10 @@ namespace FireDrill.Platform.Mobile
         {
             _confirmWalkedM = WalkedM;
             _confirmT = Now;
-            Diag?.Write("confirm", new { Alignment = _alignment, How = how, WalkedM = R(WalkedM) });
+            Diag?.Write("confirm", new { Alignment, How = how, WalkedM = R(WalkedM) });
         }
 
-        private void DiagReject(string how) => Diag?.Write("reject", new { Alignment = _alignment, How = how });
+        private void DiagReject(string how) => Diag?.Write("reject", new { Alignment, How = how });
 
         private void DiagWear(WearStep step) => Diag?.Write("wear", new { Step = FireDrillJson.EnumName(step) });
 
@@ -259,7 +259,7 @@ namespace FireDrill.Platform.Mobile
             data["since_confirm_m"] = R(WalkedM - _confirmWalkedM);
             data["since_confirm_s"] = R(Now - _confirmT);
             Diag?.Write("mark", data);
-            Debug.Log($"[FireDrill] walk check mark {_marks}: walked {WalkedM:0.0} m, {WalkedM - _confirmWalkedM:0.0} m since the confirmed alignment #{_alignment}");
+            Debug.Log($"[FireDrill] walk check mark {_marks}: walked {WalkedM:0.0} m, {WalkedM - _confirmWalkedM:0.0} m since the confirmed alignment #{Alignment}");
             return true;
         }
 
@@ -280,7 +280,7 @@ namespace FireDrill.Platform.Mobile
             if (!_space.Ready) return;
             string file = DiagPath != null ? Path.GetFileName(DiagPath) : "진단 로그 꺼짐 (mobile_runtime.diag)";
             GUI.Box(new Rect(10, Screen.height / GuiScale - 160, w - 20, 84),
-                $"보행 정확도 측정 (모바일 명세 4.6): 기록 {_marks}회, 정렬 #{_alignment} 뒤 {WalkedM - _confirmWalkedM:0.0} m 걸음\n" +
+                $"보행 정확도 측정 (모바일 명세 4.6): 기록 {_marks}회, 정렬 #{Alignment} 뒤 {WalkedM - _confirmWalkedM:0.0} m 걸음\n" +
                 "① 정렬 직후 ② 복도 끝 ③ 출발점에서 기록하고, 그때마다 윤곽 모서리·손잡이 3곳을 줄자로 잽니다.\n" +
                 "로그: " + file);
             if (GUI.Button(RecordRect, $"{_marks + 1}번째 지점 기록")) Mark();

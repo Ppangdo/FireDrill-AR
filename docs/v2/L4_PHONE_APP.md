@@ -284,6 +284,8 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 - `checkable_edges`(I14 `RunContext`, I8 RUN_START): `buttons` 가운데 `target_id`가 `e_`인 문을 모은다. L4가 만든다
 - v1 묶음의 시나리오는 1개다. 그것을 쓴다. 지금의 템플릿 변환(`FloorMapScenario`)은 폰에서 쓰지 않는다. 시나리오가 실제 ID를 가리키기 때문이다(I3).
 - 저장한 버전은 바뀌지 않으므로(I3) 캐시는 버전마다 그대로 쓴다. 서버에 더 새 버전이 있으면 목록에 "새 버전 v○"을 보인다. 자동으로 바꾸지 않는다.
+- 버튼 짝은 버전에 들지 않아 버전이 그대로여도 바뀐다(I4). 캐시에 있는 버전을 고르면 서버에 묶음을 다시 물어 `buttons`만 새로 쓴다. 같은 버전인데 맵 내용이 다르면(서버 DB를 새로 만든 경우) 사진까지 다시 받는다. 서버에 닿지 않으면 저장된 것을 그대로 쓴다.
+- 서버 주소·기기 이름·토큰은 메뉴의 "서버 설정"에서 넣고 `server.json`(5.1)에 둔다. 노트북 주소는 망마다 바뀌어 APK에 넣지 않는다.
 - 맵 하나에 최근 `maps.keep_versions`개 버전만 남긴다. 보내지 않은 run이 가리키는 버전은 지우지 않는다.
 
 ### 4.10 현장 확인 (기존 층 등록 화면을 줄임)
@@ -324,6 +326,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `maps/index.json` | `{schema_version, last: {floor_map_id, version, scenario_id}, entries: [{floor_map_id, version, name, cached_at}]}` | 새로 |
 | `maps/{floor_map_id}/v{version}/bundle.json` | I4 응답 그대로 | 새로 |
 | `maps/{floor_map_id}/v{version}/files/{name}` | A·B 안내 사진 | 새로 |
+| `server.json` | `{server_url, device_id, device_token}`. 있으면 `app_config.json`보다 먼저 쓴다. 값이 틀리면 다른 서버로 넘어가지 않고 알린다 | 새로 |
 | `runs/{run_id}.jsonl` | L5 이벤트 로그 (`log_event.schema.json`) | 있음 |
 | `runs/pending.json` | `[{run_id, session_id, last_seq, finish: {...}?, report_requested}]` | 새로 |
 | `diag/{session}.jsonl` | 진단 로그 (`diag_event.schema.json`) | 있음, 종류 바꿈 |
@@ -402,7 +405,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `safety.door_outline_width_m`, `safety.door_outline_color` | 문틀 윤곽 |
 | `safety.button_marker_radius_m`, `safety.button_marker_color`, `safety.button_clear_radius_m` | 버튼 기물 표지, 가상 모델이 비켜 그릴 거리 |
 | `safety.press_flash_s` | 버튼 의도를 낸 뒤 표지를 깜빡이는 시간 |
-| `maps.keep_versions` | 맵마다 캐시에 남길 버전 수 |
+| `maps.keep_versions` | 맵마다 캐시에 남길 버전 수 (3) |
 | `device.min_battery_pct` | 이보다 낮으면 훈련 시작을 막음 |
 | `menu.show_demo` | 데모 건물(시험용) 버튼 보이기. 기본 false |
 

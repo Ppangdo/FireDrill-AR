@@ -92,7 +92,7 @@ namespace FireDrill.Runtime
                 _firstMap = BootstrapOptions.MapSource?.Invoke(Config, Mobile) ?? new ConfigFloorMapSource(Config, Mobile?.Alignment);
                 // Every module reads Config.Graph and Config.Scenario: a registered floor map replaces them there.
                 if (!ReferenceEquals(_firstMap.Graph, Config.Graph) || _firstMap.Scenario != null)
-                    Config.UseFloorMap(_firstMap.Graph, _firstMap.Scenario);
+                    Config.UseFloorMap(_firstMap.Graph, _firstMap.Scenario, _firstMap.Scenario?.Id);
             }
             catch (Exception e)
             {

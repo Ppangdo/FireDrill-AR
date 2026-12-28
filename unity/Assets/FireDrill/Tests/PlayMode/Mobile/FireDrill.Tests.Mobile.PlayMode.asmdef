@@ -9,6 +9,8 @@
         "FireDrill.Platform.Mobile.Runtime",
         "FireDrill.Platform.Mobile.Input",
         "FireDrill.Platform.Mobile.Display",
+        "FireDrill.Platform.Mobile.Maps",
+        "FireDrill.Tests.PlayMode",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],

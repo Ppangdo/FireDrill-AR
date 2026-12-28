@@ -37,6 +37,15 @@ namespace FireDrill.Runtime
         /// <summary>End and alignment-lost screens (L4 4.4). Null: 3 s.</summary>
         public EndSettings End { get; set; }
 
+        /// <summary>Downloaded maps (L4 4.9).</summary>
+        public MapsSettings Maps { get; set; }
+
+        public sealed class MapsSettings
+        {
+            /// <summary>Newest versions of one map kept on the phone. Versions of runs not sent yet stay as well.</summary>
+            public int KeepVersions { get; set; }
+        }
+
         public sealed class EndSettings
         {
             /// <summary>A touch (or, on the end screen, a short volume +) leaves only after this long, so pushing the

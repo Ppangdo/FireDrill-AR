@@ -58,30 +58,24 @@ namespace FireDrill.Runtime
         }
     }
 
-    /// <summary>
-    /// The instructor's saved floor_map.json (persistentDataPath/floormap on the phone). The zone graph comes from
-    /// FloorMapConverter, the scenario from <see cref="FloorMapScenario"/> with scenario.json as the template, and
-    /// A/B from the map (A is the origin, B lies on +Z). <see cref="Open"/> never throws for a bad map: it reports
-    /// what is missing so the menu can show it before training.
-    /// </summary>
-    public sealed class RegisteredFloorMapSource : IFloorMapSource
+    /// <summary>A source backed by a floor map: the old phone registration, or a version downloaded from the server.</summary>
+    public abstract class FloorMapSourceBase : IFloorMapSource
     {
         public FloorMap Map { get; }
-        public FloorMapScenario Plan { get; }
         public ZoneGraph Graph { get; }
-        public Scenario Scenario => Plan.Scenario;
+        public Scenario Scenario { get; }
         public IReadOnlyList<List<string>> TextReplace { get; }
         public float DoorGapSnapM { get; }
         public Vec3? FirePos => Map.Fire.Pos;
 
-        private RegisteredFloorMapSource(FloorMap map, FloorMapScenario plan, ZoneGraph graph,
-                                         IReadOnlyList<List<string>> text, float snap)
+        protected FloorMapSourceBase(FloorMap map, ZoneGraph graph, Scenario scenario, MobileRuntimeConfig.FloorMapSettings settings,
+                                     string startZone, string errandZone)
         {
             Map = map;
-            Plan = plan;
             Graph = graph;
-            TextReplace = text;
-            DoorGapSnapM = snap;
+            Scenario = scenario;
+            TextReplace = Places(settings?.TextReplace, graph, startZone, errandZone, scenario.Fire?.OriginZone);
+            DoorGapSnapM = settings?.DoorGapSnapM ?? 0f;
         }
 
         public bool TryGetAnchors(out Vec2 a, out Vec2 b)
@@ -99,6 +93,43 @@ namespace FireDrill.Runtime
             topY = e?.TopY ?? 0f;
             return e?.TopY != null;
         }
+
+        /// <summary>mobile_runtime.json floor_map.text_replace with {return_zone}, {errand_zone} and {fire_zone}
+        /// filled in by this floor's zone names.</summary>
+        private static IReadOnlyList<List<string>> Places(List<List<string>> template, ZoneGraph graph,
+                                                          string startZone, string errandZone, string fireZone)
+        {
+            if (template == null) return System.Array.Empty<List<string>>();
+            string Name(string zoneId) => zoneId == null ? "" : graph.Zone(zoneId).Name;
+            var names = new Dictionary<string, string>
+            {
+                ["{return_zone}"] = Name(startZone),
+                ["{errand_zone}"] = Name(errandZone),
+                ["{fire_zone}"] = Name(fireZone),
+            };
+            var result = new List<List<string>>();
+            foreach (var pair in template)
+            {
+                if (pair == null || pair.Count != 2 || string.IsNullOrEmpty(pair[0])) continue;
+                string to = names.Aggregate(pair[1], (s, kv) => s.Replace(kv.Key, kv.Value));
+                result.Add(new List<string> { pair[0], to });
+            }
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// The instructor's saved floor_map.json (persistentDataPath/floormap on the phone). The zone graph comes from
+    /// FloorMapConverter, the scenario from <see cref="FloorMapScenario"/> with scenario.json as the template, and
+    /// A/B from the map (A is the origin, B lies on +Z). <see cref="Open"/> never throws for a bad map: it reports
+    /// what is missing so the menu can show it before training.
+    /// </summary>
+    public sealed class RegisteredFloorMapSource : FloorMapSourceBase
+    {
+        public FloorMapScenario Plan { get; }
+
+        private RegisteredFloorMapSource(FloorMap map, FloorMapScenario plan, ZoneGraph graph, MobileRuntimeConfig.FloorMapSettings settings)
+            : base(map, graph, plan.Scenario, settings, plan.StartZone, plan.ErrandZone) => Plan = plan;
 
         /// <summary>Reads and converts the map. Returns null with <paramref name="problems"/> when the file is missing,
         /// unreadable or not ready for training; problems are one line each, for the instructor.</summary>
@@ -123,35 +154,11 @@ namespace FireDrill.Runtime
             catch (FloorMapException e) { problems.AddRange(e.Issues.Select(i => i.ToString())); return null; }
             catch (ZoneGraphException e) { problems.Add("zone_graph: " + e.Message); return null; }
 
-            var settings = mobile?.FloorMap;
-            var text = Places(settings?.TextReplace, graph, plan);
             // The tutorial names the start and errand zones: an editor default ("방 3") would be said aloud.
             foreach (var zone in map.Zones.Where(z => z.Id == plan.StartZone || z.Id == plan.ErrandZone))
                 if (zone.Name == FloorMapScenario.DefaultZoneName(zone.Type, zone.Id))
                     notes.Add($"{zone.Id} 이름이 기본값 \"{zone.Name}\" 그대로라 튜토리얼에서 그대로 읽힙니다 (구역 버튼 > 마지막 이름 바꾸기)");
-            return new RegisteredFloorMapSource(map, plan, graph, text, settings?.DoorGapSnapM ?? 0f);
-        }
-
-        /// <summary>mobile_runtime.json floor_map.text_replace with {return_zone}, {errand_zone} and {fire_zone}
-        /// filled in by the registered zone names.</summary>
-        private static IReadOnlyList<List<string>> Places(List<List<string>> template, ZoneGraph graph, FloorMapScenario plan)
-        {
-            if (template == null) return System.Array.Empty<List<string>>();
-            string Name(string zoneId) => zoneId == null ? "" : graph.Zone(zoneId).Name;
-            var names = new Dictionary<string, string>
-            {
-                ["{return_zone}"] = Name(plan.StartZone),
-                ["{errand_zone}"] = Name(plan.ErrandZone),
-                ["{fire_zone}"] = Name(plan.Scenario.Fire.OriginZone),
-            };
-            var result = new List<List<string>>();
-            foreach (var pair in template)
-            {
-                if (pair == null || pair.Count != 2 || string.IsNullOrEmpty(pair[0])) continue;
-                string to = names.Aggregate(pair[1], (s, kv) => s.Replace(kv.Key, kv.Value));
-                result.Add(new List<string> { pair[0], to });
-            }
-            return result;
+            return new RegisteredFloorMapSource(map, plan, graph, mobile?.FloorMap);
         }
     }
 }

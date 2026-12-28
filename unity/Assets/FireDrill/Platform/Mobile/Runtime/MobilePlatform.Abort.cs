@@ -99,7 +99,7 @@ namespace FireDrill.Platform.Mobile
             if (_boot == null) _boot = GetComponentInParent<Bootstrap>();
             var state = _boot?.Flow?.State;
             if (!EndShown && (state == FlowState.Report || state == FlowState.Aborted)) ShowEnd();
-            bool alignLost = Wearing && WearStep == WearStep.Off && !_space.Aligned && !_placed;
+            bool alignLost = Wearing && WearStep == WearStep.Off && _align.State == AlignmentState.None;
             if (!alignLost) _alignLostAt = double.NaN;
             else if (double.IsNaN(_alignLostAt)) _alignLostAt = Now;
         }

@@ -1,0 +1,14 @@
+{
+  "name": "FireDrill.Platform.Mobile.Maps",
+  "rootNamespace": "FireDrill.Platform.Mobile.Maps",
+  "references": ["FireDrill.Core", "FireDrill.Runtime", "FireDrill.Platform.Mobile.Input"],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": ["Newtonsoft.Json.dll"],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
