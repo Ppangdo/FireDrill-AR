@@ -15,14 +15,15 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import ValidationError
 from sqlmodel import Session, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import maps, runs, schemas as api
-from .db import Building, EventRow, ReportRow, Run, init_db, make_engine, utcnow
+from . import buttons, maps, runs, schemas as api
+from .db import FloorMap, Building, EventRow, ReportRow, Run, init_db, make_engine, utcnow
 from .devices import DeviceHub
 from .llm import LlmBackend, LlmRelay
 from .settings import Settings
@@ -95,6 +96,10 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
     auth = [Depends(device_token)]
     app.include_router(maps.router(settings, engine, auth))
 
+    signals = buttons.Buttons(manager, hub, ApiError)
+    app.include_router(signals.router(auth))
+    app.mount("/static", StaticFiles(directory=settings.static_dir / "public"))
+
     def get_run(s: Session, rid: str) -> Run:
         run = s.get(Run, rid)
         if run is None:
@@ -166,7 +171,16 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
 
     @app.get("/staff/devices", dependencies=auth)
     def staff_devices():
-        return {"schema_version": 1, "devices": hub.snapshot(sorted(set(settings.tokens.values())))}
+        known = list(settings.tokens.values())
+        # Preserve the exact PC-only response until v2 is configured or used.
+        with Session(engine) as s:
+            if (not settings.buttons and not settings.web_devices
+                    and not any(st.status and st.status.phase for st in list(hub.states.values()))
+                    and not s.exec(select(FloorMap.floor_map_id).limit(1)).first()):
+                return {"schema_version": 1, "devices": hub.snapshot(known)}
+        return api.StaffDevicesResponse(schema_version=1, server_time=manager.clock.now().isoformat(),
+                                        devices=hub.snapshot(known, settings.web_devices)).model_dump(
+                                            exclude_unset=True)
 
     @app.post("/staff/abort/{device_id}", response_model=api.OkResponse, dependencies=auth)
     async def staff_abort(device_id: str):
@@ -183,7 +197,8 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
     @app.websocket("/ws/device/{device_id}")
     async def device_ws(ws: WebSocket, device_id: str):
         token = ws.query_params.get("token") or ws.headers.get("x-device-token")
-        if not token or settings.tokens.get(token) != device_id:
+        if not token or not any(hmac.compare_digest(token.encode(), key.encode())
+                                for key, device in settings.tokens.items() if device == device_id):
             await ws.close(code=1008, reason="bad_token")
             return
         await ws.accept()
@@ -194,7 +209,9 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
                 raw = await ws.receive_text()
                 try:
                     msg = json.loads(raw)
-                    if isinstance(msg, dict) and msg.get("type") == "status":
+                    if isinstance(msg, dict) and msg.get("type") == "object_used_ack":
+                        await signals.ack(device_id, api.WsObjectUsedAck.model_validate(msg))
+                    elif isinstance(msg, dict) and msg.get("type") == "status":
                         status = api.WsStatus.model_validate(msg)
                         closed = await asyncio.to_thread(manager.status, device_id, status.run_id)
                         hub.update(device_id, status)
