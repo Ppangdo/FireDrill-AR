@@ -261,7 +261,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 
 - **버튼 기물 표지**: 실제 버튼 자리를 둘러싼 고리와 이름표(I4 `buttons[].label`). 가운데는 비워 실제 버튼을 가리지 않는다. 가상 기물 모델이 버튼 자리를 덮으면 그 모델을 `safety.button_clear_radius_m` 밖으로 옮겨 그린다(12/08 원인 ②: 가상 물건이 손과 실제 물체를 가림).
 - **문틀 윤곽**: 맵의 모든 `edges`(문, 통로)를 `safety.door_outline_width_m` 굵기로.
-- **AR 문짝** (12/28, D3): 실제 문은 열려 있으므로 엔진에서 닫힌 문은 가상 장면 층에 닫힌 문짝으로 그린다. 지나가거나 불에 터지면 열린 모습으로 바꾼다. 문 앞에서 기다려 나온 확인 결과(뜨겁다, 뜨겁지 않다)는 UI 층에 보인다. 문틀 윤곽은 문짝 위에 그대로 그린다.
+- **AR 문짝** (12/28, D3): 실제 문은 열려 있으므로 엔진에서 닫힌 문은 가상 장면 층에 닫힌 문짝으로 그린다. 지나가거나 불에 터지면 열린 모습으로 바꾼다. 문틀 확인 중과 보행 정확도 측정 중에는 그리지 않는다(실제 문틀을 봐야 한다). 머리가 문짝에서 `ar_door.open_near_m` 안으로 들어오면 **반대쪽으로 밀려 열리는 모습만** 먼저 보인다. 불투명한 문짝에 시야가 막힌 채 걷지 않게 하려는 것이다. 이때 엔진의 문은 닫힌 그대로이고, 지나가야 DOOR_OPEN이 남는다. 지나가지 않고 물러나면(`ar_door.close_beyond_m`) 다시 닫힌다. 문 앞에서 기다려 나온 확인 결과(뜨겁다, 뜨겁지 않다)는 UI 층에 보인다. 문틀 윤곽은 문짝 위에 그대로 그린다.
 - 색과 굵기는 `safety.*` 설정이다. 밤이 아닐 때도 같은 층을 그린다(밝기만 다르다).
 - 밤 여부와 밝기는 시나리오 `lighting: {mode, camera_brightness}`(I3)가 정한다. 없으면 `night.*`를 쓴다.
 - 화면 흔들림은 쓰지 않는다(`SetShake`는 아무것도 하지 않는다, 지금과 같음).
@@ -406,6 +406,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `safety.door_outline_width_m`, `safety.door_outline_color` | 문틀 윤곽 |
 | `safety.button_marker_radius_m`, `safety.button_marker_color`, `safety.button_clear_radius_m` | 버튼 기물 표지, 가상 모델이 비켜 그릴 거리 |
 | `safety.press_flash_s` | 버튼 의도를 낸 뒤 표지를 깜빡이는 시간 |
+| `ar_door.open_near_m`, `.close_beyond_m`, `.width_margin_m` | AR 문짝을 밀어 여는 거리 (0.4, 0.6, 0.15). `doors.wait.radius_m`보다 충분히 작아야 닫힌 문 앞에서 기다릴 자리가 남는다 |
 | `maps.keep_versions` | 맵마다 캐시에 남길 버전 수 (3) |
 | `device.min_battery_pct` | 이보다 낮으면 훈련 시작을 막음 |
 | `menu.show_demo` | 데모 건물(시험용) 버튼 보이기. 기본 false |

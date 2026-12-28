@@ -311,13 +311,13 @@ namespace FireDrill.Runtime
 
             if (mats.Occluding)
             {
-                // The real door is there: the leaf stays a collider (raycasts, NPCs) but draws nothing.
+                // The leaf stays a collider (raycasts, NPCs). ArDoors draws it once the map is aligned and checked.
                 leaf.GetComponent<Renderer>().enabled = false;
                 knob.GetComponent<Renderer>().enabled = false;
             }
 
             var door = pivot.AddComponent<DoorView>();
-            door.Init(edge.Id, closed, open, cfg.DoorSwingS, leaf.GetComponent<Collider>());
+            door.Init(edge.Id, closed, open, normal, cfg.DoorSwingS, leaf.GetComponent<Collider>(), leaf.GetComponent<Renderer>(), knob.GetComponent<Renderer>());
             door.SetOpen(edge.DoorOpen ?? false, instant: true);
             view.Doors[edge.Id] = door;
         }
@@ -535,7 +535,7 @@ namespace FireDrill.Runtime
         /// <summary>PC: coloured, lit floors, ceilings, walls and door leaves.</summary>
         Visible,
         /// <summary>Phone AR: floors, ceilings and walls write depth only, so the camera image shows through and
-        /// hides virtual fire, smoke and NPCs behind real walls. Door leaves draw nothing; doorways stay open.</summary>
+        /// hides virtual fire, smoke and NPCs behind real walls. Door leaves are built hidden (ArDoors shows them).</summary>
         DepthOccluder,
     }
 }

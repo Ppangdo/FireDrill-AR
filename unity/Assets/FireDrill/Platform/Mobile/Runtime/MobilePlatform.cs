@@ -49,6 +49,7 @@ namespace FireDrill.Platform.Mobile
         private ARRaycastManager _rays;
         private readonly List<ARRaycastHit> _hits = new List<ARRaycastHit>();
         private GameObject _outlines;
+        private ArDoors _arDoors;         // closed doors drawn over the open real ones (Space/ArDoors.cs)
 
         private long? _frameNs;           // capture time of the newest camera frame
         private bool _appPaused;
@@ -155,6 +156,7 @@ namespace FireDrill.Platform.Mobile
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             BuildArRig(ctx.Parent);
             BuildDoorOutlines();
+            if (_cfg.ArDoor != null) _arDoors = new ArDoors(_building, _map, _cfg.ArDoor);
             BuildVolumeAbort();
             InitWearable(ctx);
             InitDiag(ctx);
@@ -347,6 +349,10 @@ namespace FireDrill.Platform.Mobile
             }
             if (_cfg.Handheld.TouchControls && !Wearing) HandleWorldTouch();
         }
+
+        /// <summary>After Update, so the doors follow this frame's head. Hidden while outlines are compared with the real frames.</summary>
+        private void LateUpdate() =>
+            _arDoors?.Update(_space.Aligned && !_outlines.activeSelf && !_walkCheck, _space.Ready ? _head : (Vec3?)null);
 
         /// <param name="why">Reason for the log and diag file (English, stable).</param>
         /// <param name="shown">The same reason in words for the screen.</param>

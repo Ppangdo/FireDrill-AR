@@ -40,6 +40,20 @@ namespace FireDrill.Runtime
         /// <summary>Downloaded maps (L4 4.9).</summary>
         public MapsSettings Maps { get; set; }
 
+        /// <summary>Door leaves drawn in AR (INTERFACES v1.3). Null: closed doors are not drawn.</summary>
+        public ArDoorSettings ArDoor { get; set; }
+
+        public sealed class ArDoorSettings
+        {
+            /// <summary>Head this close to the closed leaf (m, across the wall): it swings away, so nobody walks blind.
+            /// Must stay well under doors.wait.radius_m, or the check has no closed door to wait at.</summary>
+            public float OpenNearM { get; set; }
+            /// <summary>Farther than this again without passing: it closes.</summary>
+            public float CloseBeyondM { get; set; }
+            /// <summary>Extra margin on each side of the door width.</summary>
+            public float WidthMarginM { get; set; }
+        }
+
         public sealed class MapsSettings
         {
             /// <summary>Newest versions of one map kept on the phone. Versions of runs not sent yet stay as well.</summary>
