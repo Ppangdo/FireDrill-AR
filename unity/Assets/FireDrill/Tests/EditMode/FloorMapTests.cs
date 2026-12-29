@@ -161,6 +161,21 @@ namespace FireDrill.Tests
             Assert.DoesNotThrow(() => FloorMapConverter.ToZoneGraphJson(m), "without a scenario the map itself is still valid");
         }
 
+        /// <summary>Same rules as TrainingLifecycle.Check: found with the map, not when a student is about to start.</summary>
+        [Test]
+        public void ScenarioDoorsAndNpcs_MustBeWhatTheEngineCanRun()
+        {
+            var m = Example();
+            var s = CoreTestData.Scenario();
+            string opening = m.Edges.First(e => e.Type == EdgeType.Opening).Id;
+            s.DoorEvents[0].Edge = opening;
+            s.Npcs[0].Spawn = new Vec3(500, 0, 500);
+            s.BlockedEdges.Clear();
+            s.BlockedEdges.Add(opening); // an opening can be blocked
+            CollectionAssert.AreEquivalent(new[] { "scenario.door_events[0].edge", "scenario.npcs[0].spawn" },
+                                           Paths(FloorMapConverter.CheckScenario(m, s)));
+        }
+
         [Test]
         public void ScenarioFireZone_MustMatchRegisteredFire()
         {

@@ -152,6 +152,19 @@ def test_scenario_needs_everything_it_references(fm, scenario):
     assert "$.npcs" in got
 
 
+def test_scenario_the_engine_would_refuse(fm, scenario):
+    """Same rules as TrainingLifecycle.Check on the phone: caught when the map is saved, not in front of a student."""
+    opening = next(e["id"] for e in fm["edges"] if e["type"] == "opening")
+    scenario["door_events"][0]["edge"] = opening
+    scenario["initial_doors"][opening] = "closed"
+    scenario["npcs"][0]["spawn"] = [500, 0, 500]
+    scenario["blocked_edges"] = [opening]  # an opening can be blocked
+    got = [i[:2] for i in rfm.check_scenario(fm, scenario)]
+    assert sorted(got) == sorted([("scenario.door_events[0].edge", "schema_invalid"),
+                                  (f"scenario.initial_doors.{opening}", "schema_invalid"),
+                                  ("scenario.npcs[0].spawn", "spawn_outside")])
+
+
 def test_scenario_fire_zone_must_match(fm, scenario):
     fm["fire"]["origin_zone"] = "z_room_301"
     assert "$.fire.origin_zone" in paths(rfm.check_scenario(fm, scenario))
@@ -183,7 +196,8 @@ def test_i3_boundaries(fm, scenario):
     assert "zone_overlap" in codes(zone_overlap_m2=0.999)
     sc = copy.deepcopy(scenario)
     sc["player_spawn"]["pos"] = [0, 10, 0]
-    assert "spawn_outside" not in {i[1] for i in rfm.check_scenario(fm, sc)}
+    # on the zone border counts as inside (the changed zone 1 above leaves an NPC outside, that is another issue)
+    assert "scenario.player_spawn.pos" not in paths(rfm.check_scenario(fm, sc))
 
 
 def test_concave_overlap():

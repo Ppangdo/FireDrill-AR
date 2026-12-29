@@ -99,7 +99,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | --- | --- | --- | --- |
 | 1 | JSON 스키마: `map_bundle`(시나리오 **정확히 1개**, X1), 그 안의 `floor_map`, `scenarios[0]` | `jsonschema` (Draft 2020-12) | `schema_invalid` |
 | 2 | 맵 안 참조, 출구 연결, 구역 겹침, 문 위치, 기준선 | `ref_floor_map.check(fm, …)` | `edge_same_zone`, `edge_side_missing`, `no_exit`, `zone_unreachable`, `no_exit_path`, `edge_far_from_zones`, `zone_overlap`, `zone_type_unknown`, `door_handle_missing`, `baseline_short` |
-| 3 | 시나리오의 맵 참조 | `ref_floor_map.check_scenario(fm, sc)` | `spawn_outside` 등 |
+| 3 | 시나리오의 맵 참조. 출발점과 NPC가 구역 안에 있는가, `initial_doors`·`door_events`가 문인가(통로는 안 됨. `blocked_edges`는 됨). 엔진 `TrainingLifecycle.Check`가 거절할 것을 저장 때 잡는다 | `ref_floor_map.check_scenario(fm, sc)` | `spawn_outside` 등 |
 | 4 | A·B 옆 문 (`warn`) | `ref_floor_map.anchor_clearance(fm, …)` | `anchor_near_door` |
 | 5 | 묶음과 사진: `files` 이름 형식·중복, `anchors.*.photo`가 `files`에 있음, 저장 때는 올라온 파일과 `files`가 같음 | `maps.py` | `file_missing`, `file_unlisted` |
 | 6 | 같은 층: 이미 있는 `floor_map_id`면 `building_id`가 같은가, 시나리오의 `building_id`가 맵과 같은가 | `maps.py` | `bundle_floor_mismatch` |

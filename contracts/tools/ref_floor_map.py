@@ -227,6 +227,7 @@ def check_scenario(fm, scenario) -> list[Issue]:
     edges = {e["id"] for e in fm["edges"]}
     objects = {o["id"] for o in fm["objects"]}
     npcs = {n["id"] for n in fm["npcs"]}
+    openings = {e["id"] for e in fm["edges"] if e["type"] != "door"}
 
     def zone(path, zid):
         if zid not in zones:
@@ -235,6 +236,11 @@ def check_scenario(fm, scenario) -> list[Issue]:
     def edge(path, eid):
         if eid not in edges:
             issues.append((path, "schema_invalid", "error", f'unknown edge "{eid}"'))
+
+    def door(path, eid):
+        edge(path, eid)
+        if eid in openings:
+            issues.append((path, "schema_invalid", "error", f'"{eid}" is an opening, not a door'))
 
     if scenario["building_id"] != fm["building_id"]:
         issues.append(("scenario.building_id", "bundle_floor_mismatch", "error", f'"{scenario["building_id"]}" is not the map building "{fm["building_id"]}"'))
@@ -248,14 +254,16 @@ def check_scenario(fm, scenario) -> list[Issue]:
     if fm["fire"]["origin_zone"] != origin:
         issues.append(("$.fire.origin_zone", "schema_invalid", "error", f'"{fm["fire"]["origin_zone"]}" differs from scenario.fire.origin_zone "{origin}"'))
     for eid in scenario["initial_doors"]:
-        edge(f"scenario.initial_doors.{eid}", eid)
+        door(f"scenario.initial_doors.{eid}", eid)
     for i, eid in enumerate(scenario["blocked_edges"]):
         edge(f"scenario.blocked_edges[{i}]", eid)
     for i, ev in enumerate(scenario.get("door_events", [])):
-        edge(f"scenario.door_events[{i}].edge", ev["edge"])
+        door(f"scenario.door_events[{i}].edge", ev["edge"])
     for i, n in enumerate(scenario["npcs"]):
         if "home_zone" in n:
             zone(f"scenario.npcs[{i}].home_zone", n["home_zone"])
+        if zone_at(fm, n["spawn"][0], n["spawn"][2]) is None:
+            issues.append((f"scenario.npcs[{i}].spawn", "spawn_outside", "error", "is not inside any zone"))
         if n["id"] not in npcs:
             issues.append(("$.npcs", "schema_invalid", "error", f'missing "{n["id"]}" required by scenario.npcs[{i}]'))
     for i, t in enumerate(scenario.get("tuning_targets", [])):
