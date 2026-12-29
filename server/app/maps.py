@@ -39,6 +39,12 @@ def version_row(session, fm, v):
     return required(session.get(FloorMapVersion, (fm, int(v))))
 
 
+def button_targets(row):
+    floor = row.bundle["floor_map"]
+    return ({o["id"] for o in floor["objects"] if o["kind"] != "window"}
+            | {e["id"] for e in floor["edges"] if e["type"] == "door" and e.get("handle") is not None})
+
+
 def pairs(session, fm):
     return session.exec(select(ButtonPair).where(ButtonPair.floor_map_id == fm)
                         .order_by(ButtonPair.button_id)).all()
@@ -232,7 +238,7 @@ def router(cfg, engine, auth):
     def download(fm: str, v: str):
         with Session(engine) as s:
             row = version_row(s, fm, v)
-            targets = {x["id"] for k in ("objects", "edges") for x in row.bundle["floor_map"][k]}
+            targets = button_targets(row)
             current = [dict(button_id=p.button_id, target_id=p.target_id, label=p.label)
                        for p in pairs(s, fm) if p.target_id in targets]
             return {**row.bundle, "zone_graph": row.zone_graph, "buttons": current}

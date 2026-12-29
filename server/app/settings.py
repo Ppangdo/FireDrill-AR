@@ -17,6 +17,8 @@ CONFIG_DIR = REPO_DIR / "unity" / "Assets" / "FireDrill" / "Config"
 
 
 CANCEL_REASON_MAX = 32
+# Bound socket backpressure independently of the phone acknowledgement deadline.
+BUTTON_SEND_TIMEOUT_S = 0.25
 
 
 class Settings(BaseSettings):
@@ -45,6 +47,39 @@ class Settings(BaseSettings):
     runs_stale_s: float = Field(default=60, gt=0, allow_inf_nan=False)
     runs_reap_interval_s: float = Field(default=5, gt=0, allow_inf_nan=False)
     runs_activity_flush_s: float = Field(default=10, gt=0, allow_inf_nan=False)
+
+    button_tokens: str = ""
+    buttons_debounce_s: float = Field(1, ge=0)
+    buttons_heartbeat_s: float = Field(30, gt=0)
+    buttons_max_latency_ms: int = Field(500, gt=0)
+    buttons_max_press_age_ms: int = Field(3000, ge=0)
+    buttons_ack_timeout_s: float = Field(2, gt=0)
+    buttons_stay_awake_always: bool = False
+    latency_samples: int = Field(20, gt=0)
+    web_staff_poll_s: float = 1
+    web_maps_poll_s: float = 10
+    web_request_timeout_s: float = 3
+    web_status_stale_s: float = 5
+    web_fed_mid: float = 0.3
+    web_fed_high: float = 0.6
+    web_button_silent_s: float | None = None
+    web_battery_low_pct: int = 20
+    web_just_pressed_s: float = 5
+    web_confirm_window_s: float = 3
+    web_recent_presses_n: int = Field(10, ge=1)
+    web_reports_default_days: int = 30
+    web_missed_top_n: int = 3
+    web_path_gap_s: float = 3
+    web_replay_speed: float = 4
+    web_map_margin_m: float = 1
+    web_large_scale: float = 1.5
+
+    @property
+    def web(self):
+        values = {k[4:]: getattr(self, k) for k in type(self).model_fields if k.startswith("web_")}
+        if values["button_silent_s"] is None:
+            values["button_silent_s"] = 3 * self.buttons_heartbeat_s
+        return values
 
     ws_ping_interval_s: float = 2.0
 
@@ -94,10 +129,34 @@ class Settings(BaseSettings):
             if not pair:
                 continue
             device, sep, token = pair.partition(":")
+            token = token.removesuffix(":web")
             if not sep or not device.strip() or not token.strip():
-                raise ValueError(f"DEVICE_TOKENS entry must be device:token, got {pair!r}")
+                raise ValueError("invalid DEVICE_TOKENS entry")
             out[token.strip()] = device.strip()
         return out
+
+    @cached_property
+    def web_devices(self):
+        return {p.partition(":")[0].strip() for p in self.device_tokens.split(",")
+                if p.partition(":")[2].strip().endswith(":web")}
+
+    @cached_property
+    def buttons(self):
+        import re
+
+        result = {}
+        used = set(self.tokens)
+        for entry in self.button_tokens.split(","):
+            if not entry.strip():
+                continue
+            key, _, value = entry.strip().partition(":")
+            key, value = key.strip(), value.strip()
+            if (not re.fullmatch(r"btn_[a-z0-9_]+", key) or not value
+                    or key in result or value in used):
+                raise ValueError("invalid or reused BUTTON_TOKENS entry")
+            result[key] = value
+            used.add(value)
+        return result
 
     @property
     def effective_llm_mode(self) -> Literal["claude", "fake", "off"]:
