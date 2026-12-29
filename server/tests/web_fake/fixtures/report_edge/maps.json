@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "server_time": "2026-12-28T07:00:00+00:00",
+  "maps": [
+    {
+      "floor_map_id": "fm_demo_3f",
+      "building_id": "demo_3f",
+      "name": "실습동 3층",
+      "latest_version": 1,
+      "updated_at": "2026-12-28T07:00:00+00:00"
+    }
+  ]
+}

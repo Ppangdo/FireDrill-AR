@@ -1,0 +1,34 @@
+:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--text:#1d2129;--muted:#626b78;--line:#e2e5ea;--accent:#2057a4;--ok:#157a3a;--warn:#9a5b00;--bad:#c62020;--off:#8a93a0;--soft:#eceff3;--large:1}
+@media(prefers-color-scheme:dark){
+ :root{color-scheme:dark;--bg:#111418;--card:#1b1f25;--text:#e8eaed;--muted:#aab3bf;--line:#343b44;--accent:#93c5fd;--ok:#5fcf8a;--warn:#fbbf24;--bad:#ff8077;--off:#7a838f;--soft:#262c34}
+}
+html{font-size:15px}
+html.large{font-size:calc(15px*var(--large))}
+body{margin:0;background:var(--bg);color:var(--text);font:1rem/1.5 system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.55rem 1rem;background:var(--card);border-bottom:1px solid var(--line)}
+header h1{font-size:1.2rem;margin:0 .4rem 0 0}
+header .space{flex:1}
+main{max-width:1500px;margin:0 auto;padding:1rem}
+h2{font-size:1.1rem;margin:1.4rem 0 .5rem}
+h3{font-size:1rem;margin:.9rem 0 .4rem}
+#notices p,.stop{margin:0;padding:.5rem 1rem;background:var(--soft);border-bottom:1px solid var(--line);color:var(--bad)}
+button,select,input,a.button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:5px;padding:.35rem .7rem;text-decoration:none}
+button,a.button{cursor:pointer}
+button:hover,a.button:hover,button[aria-pressed=true],a.button[aria-current=page]{color:var(--accent);border-color:var(--accent)}
+button[aria-pressed=true],a.button[aria-current=page]{font-weight:600;background:var(--soft)}
+button:disabled{opacity:.5;cursor:default}
+button.danger{background:#c62020;border-color:#c62020;color:#fff;font-weight:600}
+:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+a{color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.8rem 1rem}
+.muted,small{color:var(--muted);font-size:.87rem}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.off{color:var(--off)}
+table{border-collapse:collapse;width:100%;background:var(--card)}
+th,td{padding:.4rem .6rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-variant-numeric:tabular-nums}
+th{font-weight:600;color:var(--muted);font-size:.87rem;white-space:nowrap}
+.scroll{overflow-x:auto}
+@media print{
+ :root{color-scheme:light;--bg:#fff;--card:#fff;--text:#000;--muted:#444;--line:#bbb;--soft:#eee}
+ header,.noprint{display:none!important}
+ main{max-width:none;padding:0}
+}

@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "server_time": "2026-12-28T07:00:00+00:00",
+  "reports": [
+    {
+      "run_id": "new",
+      "participant_code": "1-1-2",
+      "floor_map_id": "fm_demo_3f",
+      "floor_map_version": 2,
+      "scenario_id": "s_demo_fire",
+      "attempt": 1,
+      "started_at": "2026-12-28T06:50:00+00:00",
+      "ended_at": "2026-12-28T06:51:01.500000+00:00",
+      "outcome": "escaped",
+      "closed_by": null,
+      "total_pct": 100,
+      "grades": {
+        "alert": "good",
+        "evac_delay": "good",
+        "no_elevator": "good",
+        "door_check": "good",
+        "nose_mouth": "good",
+        "low_posture": "good",
+        "extinguish": "na",
+        "blocked_response": "na",
+        "belongings": "good",
+        "warn_others": "good"
+      },
+      "server_check_status": "match",
+      "staff_input_count": 0
+    },
+    {
+      "run_id": "old",
+      "participant_code": "1-1-1",
+      "floor_map_id": "fm_demo_3f",
+      "floor_map_version": 1,
+      "scenario_id": "s_demo_fire",
+      "attempt": 1,
+      "started_at": "2026-12-28T06:40:00+00:00",
+      "ended_at": "2026-12-28T06:40:24.900000+00:00",
+      "outcome": "escaped",
+      "closed_by": null,
+      "total_pct": 64,
+      "grades": {
+        "alert": "poor",
+        "evac_delay": "good",
+        "no_elevator": "good",
+        "door_check": "na",
+        "nose_mouth": "na",
+        "low_posture": "na",
+        "extinguish": "na",
+        "blocked_response": "na",
+        "belongings": "good",
+        "warn_others": "poor"
+      },
+      "server_check_status": "match",
+      "staff_input_count": 0
+    }
+  ]
+}

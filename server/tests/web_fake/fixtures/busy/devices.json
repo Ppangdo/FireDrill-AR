@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "server_time": "2026-12-15T12:00:00+09:00",
+  "devices": [
+    {
+      "device_id": "phone_1",
+      "kind": "phone",
+      "connected": false,
+      "status": {
+        "type": "status",
+        "run_id": "run_1",
+        "state": "Fire",
+        "t": 65,
+        "zone": "z_lab_302",
+        "fed": 0.37,
+        "stage": 1,
+        "phase": "training"
+      },
+      "status_age_s": 135
+    },
+    {
+      "device_id": "phone_2",
+      "kind": "phone",
+      "connected": true,
+      "status": {
+        "type": "status",
+        "run_id": "run_2",
+        "state": "Calibration",
+        "t": 65,
+        "zone": null,
+        "fed": 0,
+        "stage": 1,
+        "phase": "align"
+      },
+      "status_age_s": 1
+    },
+    {
+      "device_id": "web_1",
+      "kind": "web",
+      "connected": true,
+      "status": null,
+      "status_age_s": null
+    },
+    {
+      "device_id": "smoke_1",
+      "kind": "smoke",
+      "connected": true,
+      "status": null,
+      "status_age_s": null
+    }
+  ]
+}

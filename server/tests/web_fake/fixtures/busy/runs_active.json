@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "server_time": "2026-12-15T12:00:00+09:00",
+  "maps": [
+    {
+      "floor_map_id": "fm_demo_3f",
+      "name": "실습동 3층",
+      "latest_version": 1,
+      "active_run": {
+        "run_id": "run_1",
+        "session_id": "session_1",
+        "participant_code": "2-3-1",
+        "device_id": "phone_1",
+        "device_connected": false,
+        "phase": "training",
+        "floor_map_version": 1,
+        "scenario_id": "s_demo_fire",
+        "attempt": 1,
+        "started_at": "2026-12-15T11:56:40+09:00",
+        "last_activity_age_s": 135
+      },
+      "presses": []
+    },
+    {
+      "floor_map_id": "fm_school_3f",
+      "name": "본관 3층",
+      "latest_version": 1,
+      "active_run": {
+        "run_id": "run_2",
+        "session_id": "session_2",
+        "participant_code": "2-3-2",
+        "device_id": "phone_2",
+        "device_connected": true,
+        "phase": "align",
+        "floor_map_version": 1,
+        "scenario_id": "s_demo_fire",
+        "attempt": 1,
+        "started_at": "2026-12-15T11:56:40+09:00",
+        "last_activity_age_s": 1
+      },
+      "presses": []
+    }
+  ]
+}

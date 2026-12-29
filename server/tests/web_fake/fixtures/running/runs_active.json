@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "server_time": "2026-12-15T12:00:00+09:00",
+  "maps": [
+    {
+      "floor_map_id": "fm_demo_3f",
+      "name": "실습동 3층",
+      "latest_version": 2,
+      "active_run": {
+        "run_id": "run_1",
+        "session_id": "session_1",
+        "participant_code": "2-3-1",
+        "device_id": "phone_1",
+        "device_connected": true,
+        "phase": "training",
+        "floor_map_version": 1,
+        "scenario_id": "s_demo_fire",
+        "attempt": 1,
+        "started_at": "2026-12-15T11:56:40+09:00",
+        "last_activity_age_s": 1
+      },
+      "presses": [
+        {
+          "press_id": "p_0",
+          "source": "button",
+          "button_id": "btn_alarm",
+          "target_id": "o_alarm_corr_m",
+          "received_at": "2026-12-15T11:59:58+09:00",
+          "routed": true,
+          "reason": null,
+          "ack": {
+            "result": "applied",
+            "reason": null,
+            "t": 63
+          },
+          "ack_received_at": "2026-12-15T11:59:58.200000+09:00",
+          "state": "applied"
+        },
+        {
+          "press_id": "p_1",
+          "source": "staff",
+          "button_id": null,
+          "target_id": "e_302_door",
+          "received_at": "2026-12-15T11:59:54+09:00",
+          "routed": true,
+          "reason": null,
+          "ack": {
+            "result": "applied",
+            "reason": null,
+            "t": 59
+          },
+          "ack_received_at": "2026-12-15T11:59:54.200000+09:00",
+          "state": "applied"
+        }
+      ]
+    },
+    {
+      "floor_map_id": "fm_school_3f",
+      "name": "본관 3층",
+      "latest_version": 1,
+      "active_run": null,
+      "presses": []
+    }
+  ]
+}

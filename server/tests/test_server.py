@@ -470,7 +470,9 @@ def status_msg(**kw) -> dict:
 def test_staff_page(client):
     r = client.get(f"/staff?token={TOKEN}")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
-    assert "비상 중단" in r.text and "/staff/abort/" in r.text
+    assert "비상 중단" in r.text and "/static/staff.js" in r.text
+    script = client.get("/static/staff.js")
+    assert script.status_code == 200 and "/staff/abort/" in script.text
 
 
 def test_ws_rejects_bad_token(client):

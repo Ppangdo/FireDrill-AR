@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "server_time": "2026-12-15T12:00:00+09:00",
+  "maps": [
+    {
+      "floor_map_id": "fm_demo_3f",
+      "name": "실습동 3층",
+      "latest_version": 2,
+      "building_id": "demo_3f",
+      "updated_at": "2026-12-15T11:55:00+09:00"
+    },
+    {
+      "floor_map_id": "fm_school_3f",
+      "name": "본관 3층",
+      "latest_version": 1,
+      "building_id": "school",
+      "updated_at": "2026-12-15T11:55:00+09:00"
+    }
+  ]
+}
