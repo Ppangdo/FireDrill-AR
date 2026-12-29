@@ -1,5 +1,6 @@
 using FireDrill.Platform.Mobile.App;
 using FireDrill.Runtime;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace FireDrill.Platform.Mobile
@@ -12,6 +13,8 @@ namespace FireDrill.Platform.Mobile
         private bool _doorChecked;       // this wearer saw the door outline match
         private float? _caseSeparationMm; // the case's lens separation, before the wearer's fit
         private Label _corner;
+        private bool _doorErrors;        // door position check: the real frames must be seen
+        private bool _pressOnButton;
 
         /// <summary>The app shell, or null.</summary>
         public PhoneShell Shell { get; private set; }
@@ -68,6 +71,28 @@ namespace FireDrill.Platform.Mobile
             _walkCheck = false;
             _outlines.SetActive(false);
         }
+
+        /// <summary>Door position check, in the hand: no virtual door leaves; the outlines only while a door is chosen,
+        /// not while its real corners are aimed at.</summary>
+        internal void ShowDoorErrors(bool on, bool outlines)
+        {
+            _doorErrors = on;
+            if (_outlines.activeSelf != (on && outlines)) _outlines.SetActive(on && outlines);
+        }
+
+        /// <summary>A touch that began and ended beside the buttons, released in this frame.</summary>
+        internal bool TappedBesideButtons()
+        {
+            var touch = UnityEngine.InputSystem.Touchscreen.current?.primaryTouch;
+            if (touch == null) return false;
+            if (touch.press.wasPressedThisFrame) _pressOnButton = _swallowTouch || OnButton(touch.position.ReadValue());
+            return touch.press.wasReleasedThisFrame && !_pressOnButton && !_swallowTouch && !OnButton(touch.position.ReadValue());
+        }
+
+        /// <summary>What the crosshair in the middle of the screen points at.</summary>
+        internal Ray Aim => _camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
+
+        internal Transform BuildingRoot => _building.transform;
 
         private void BuildCorner(VisualElement root)
         {

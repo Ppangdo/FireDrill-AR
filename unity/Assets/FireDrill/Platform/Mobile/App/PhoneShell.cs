@@ -27,7 +27,7 @@ namespace FireDrill.Platform.Mobile.App
             public bool Started;      // RUN_START is logged: it can only be ended now, not cancelled
         }
 
-        public enum Check { Walk, Lens }
+        public enum Check { Walk, Lens, Doors }
 
         /// <summary>What the result screen shows about the last run.</summary>
         public sealed class RunResult
@@ -50,6 +50,7 @@ namespace FireDrill.Platform.Mobile.App
         int _request;                 // answers of an older request are ignored
         Check? _afterAlign;           // what the alignment was started for; null = training
         Check? _check;                // the field check that is on
+        int _doorsAlignment;          // the alignment Doors was measured on
         float _lostS;                 // tracking lost in the case before the run (s)
         bool _wasLinked;
 
@@ -59,6 +60,8 @@ namespace FireDrill.Platform.Mobile.App
         /// <summary>Why the last step did not work, for the screen in the hand ("" = nothing).</summary>
         public string Message { get; private set; } = "";
         public RunResult Result { get; private set; }
+        /// <summary>The door position check that is on or was last on.</summary>
+        public DoorErrorCheck Doors { get; private set; }
         public string RunId => _run?.RunId;
         /// <summary>I15 values of the reserved or running run.</summary>
         public ServerSmokeSource Smoke => _run?.Smoke;
@@ -378,9 +381,72 @@ namespace FireDrill.Platform.Mobile.App
         {
             _check = _afterAlign;
             if (!Go(PhoneState.FieldCheck)) { _check = null; return; }
+            Message = "";
+            if (_check == Check.Doors) { BeginDoors(); return; }
             _platform.NewWearer();
             if (_check == Check.Walk) _platform.BeginWalkCheck();
             _platform.BeginWearing(tuneLens: _check == Check.Lens);
+        }
+
+        /// <summary>Door positions, phone in the hand. Another alignment starts a new file.</summary>
+        void BeginDoors()
+        {
+            if (Doors == null || _doorsAlignment != _platform.Alignment)
+            {
+                Doors = new DoorErrorCheck(Map.Map, _cfg.Alignment.MinAnchorToDoorM, _platform.Alignment, SystemInfo.deviceModel,
+                    Path.Combine(BootstrapOptions.LogDir ?? Application.persistentDataPath, "field_checks"), DateTime.Now);
+                _doorsAlignment = _platform.Alignment;
+            }
+            _platform.SwallowTouch(); // the finger is still on the menu's button
+            var root = _platform.BuildingRoot.InverseTransformPoint(_platform.Aim.origin);
+            Doors.ChooseNearest(new Vec3(root.x, root.y, root.z));
+        }
+
+        public bool DoorsOn => _check == Check.Doors;
+
+        public void EndDoors()
+        {
+            if (!DoorsOn) return;
+            _check = null;
+            _platform.ShowDoorErrors(false, false);
+            ToMenu();
+        }
+
+        void UpdateDoors()
+        {
+            if (!Aligned)
+            {
+                _check = null;
+                _afterAlign = Check.Doors;
+                _platform.ShowDoorErrors(false, false);
+                Go(PhoneState.Align);
+                return;
+            }
+            var next = Doors.Next;
+            _platform.ShowDoorErrors(true, next == null || next == FloorCheckPoint.JambLeft);
+            if (_platform.TappedBesideButtons()) MeasureDoor(_platform.Aim);
+        }
+
+        /// <summary>The crosshair is on the asked point of the real door. <paramref name="aim"/> is a ray in the world.</summary>
+        internal void MeasureDoor(Ray aim)
+        {
+            if (!DoorsOn || !Doors.Next.HasValue) return;
+            if (!_platform.TrackedSpace.Tracking) { Message = "위치를 다시 찾는 중입니다. 폰을 천천히 움직이세요."; return; }
+            var root = _platform.BuildingRoot;
+            var (door, point) = (Doors.Door, Doors.Next.Value);
+            Vector3 World(Vec3 v) => root.TransformPoint(new Vector3(v.X, v.Y, v.Z));
+            bool upright = DoorErrorCheck.OnDoorPlane(point);
+            var left = World(door.JambLeft);
+            var plane = upright ? new Plane(Vector3.Cross(World(door.JambRight) - left, Vector3.up).normalized, left) : new Plane(Vector3.up, left);
+            if (!plane.Raycast(aim, out float range) || range > _cfg.Camera.FarClipM)
+            {
+                Message = upright ? "문을 정면으로 보고 다시 겨누세요." : "문틀이 바닥에 닿는 곳에 + 를 맞추세요.";
+                return;
+            }
+            var p = root.InverseTransformPoint(aim.GetPoint(range));
+            var mark = Doors.Measure(new Vec3(p.x, p.y, p.z), DateTime.Now);
+            Message = Doors.SaveProblem.Length > 0 ? Doors.SaveProblem : $"{FloorMapLabels.Of(point)}: {mark.ErrorCm:F1} cm";
+            _platform.Diag?.Write("door_error", new { Alignment = _platform.Alignment, Target = mark.Target, Point = point, mark.ErrorCm, mark.NearAnchor });
         }
 
         // ---- every frame -------------------------------------------------------------------------------------------
@@ -395,6 +461,7 @@ namespace FireDrill.Platform.Mobile.App
                 _platform.Diag?.Write("net", new { Ws = _wasLinked, Server = FireDrillJson.EnumName(Server.Mode), Error = _wasLinked ? null : Server.LastError });
             }
             if (State == PhoneState.Reserve) UpdateReserve();
+            else if (DoorsOn) UpdateDoors();
             else if (_check == Check.Lens && State == PhoneState.FieldCheck && _platform.Wearing && !_platform.LensTuning.Active)
                 _platform.ShowEnd(); // saved: out of the case
             UpdateTrackingBeforeRun();

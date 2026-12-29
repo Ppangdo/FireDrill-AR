@@ -14,7 +14,7 @@ namespace FireDrill.Platform.Mobile.App
         PutOn, LensFit, Standing, DoorCheck, Briefing, Training, End, AlignLost,
         // in the instructor's hand
         Result,
-        // walk check and lens tuning
+        // walk check and lens tuning (in the case), door positions (in the hand)
         FieldCheck,
     }
 
@@ -36,7 +36,7 @@ namespace FireDrill.Platform.Mobile.App
             [PhoneState.End] = new[] { PhoneState.Result, PhoneState.Student, PhoneState.Align, PhoneState.Menu },
             [PhoneState.AlignLost] = new[] { PhoneState.Align, PhoneState.End },
             [PhoneState.Result] = new[] { PhoneState.Student, PhoneState.Align, PhoneState.Menu },
-            [PhoneState.FieldCheck] = new[] { PhoneState.End, PhoneState.AlignLost, PhoneState.Menu },
+            [PhoneState.FieldCheck] = new[] { PhoneState.End, PhoneState.AlignLost, PhoneState.Align, PhoneState.Menu },
         };
 
         public PhoneState State { get; private set; } = PhoneState.Menu;

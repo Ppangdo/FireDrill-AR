@@ -37,6 +37,50 @@ namespace FireDrill.Tests.Mobile
         }
 
         [Test]
+        public void DoorErrors_AreMeasuredAgainstTheMap_AndKeptInOneFilePerAlignment()
+        {
+            var map = FireDrillJson.Deserialize<FloorMap>(File.ReadAllText(Path.Combine(ConfigSet.DefaultDirectory, "../../../../contracts/examples/floor_map.demo_3f.json")));
+            string dir = Path.Combine(Path.GetTempPath(), "field_checks_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var now = new DateTime(2026, 12, 29, 23, 30, 0);
+                var check = new DoorErrorCheck(map, 1f, 2, "SM-S948N", dir, now);
+                Assert.IsNull(check.Next);
+                var far = check.Doors.First(e => e.Handle != null && !check.NearAnchor(e));
+                check.ChooseNearest(DoorErrorCheck.MapPoint(far, FloorCheckPoint.JambLeft));
+                check.Choose(far);
+                var asked = new List<FloorCheckPoint>();
+                while (check.Next is FloorCheckPoint p)
+                {
+                    asked.Add(p);
+                    if (p == FloorCheckPoint.Handle) { check.Skip(); continue; } // the real door stands open
+                    var on = DoorErrorCheck.MapPoint(far, p);
+                    Assert.AreEqual(5f, check.Measure(new Vec3(on.X + 0.03f, on.Y, on.Z + 0.04f), now).ErrorCm, 0.05f);
+                }
+                Assert.AreEqual(5, asked.Count);
+                Assert.AreEqual(5f, check.MeanCm(far.Id).Value, 0.05f);
+                Assert.Throws<InvalidOperationException>(() => check.Measure(default, now));
+
+                check.Choose(far); // again: replaces the first value
+                check.Measure(DoorErrorCheck.MapPoint(far, FloorCheckPoint.JambLeft), now);
+                Assert.AreEqual(4, check.Marks.Count);
+                Assert.AreEqual(3.75f, check.MeanCm().Value, 0.05f);
+
+                Assert.AreEqual($"{map.FloorMapId}_v{map.Version}_20261229-233000.json", Path.GetFileName(check.Path));
+                var file = JObject.Parse(File.ReadAllText(check.Path));
+                Assert.AreEqual((map.FloorMapId, map.Version, 2), ((string)file["floor_map_id"], (int)file["floor_map_version"], (int)file["alignment"]));
+                Assert.AreEqual(4, file["marks"].Count());
+                Assert.AreEqual("jamb_left", (string)file["marks"].Last["point"]);
+
+                var near = new DoorErrorCheck(map, 1000f, 2, "x", dir, now.AddSeconds(1)); // every door is near A or B
+                near.Choose(far);
+                Assert.IsTrue(near.Measure(DoorErrorCheck.MapPoint(far, FloorCheckPoint.JambLeft), now).NearAnchor);
+                Assert.IsNull(near.MeanCm(), "not an independent check");
+            }
+            finally { if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+        }
+
+        [Test]
         public void EveryWornScreen_CanStop_AndLoseTheAlignment_ButNeverSkipToTraining()
         {
             foreach (var s in Worn)

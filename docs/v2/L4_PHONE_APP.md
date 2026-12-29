@@ -66,7 +66,7 @@ L4 안에서만 쓰는 형식(맵 캐시, 진단 로그, 로컬 run 파일)은 5
 | 서버 연결 | I12 run 예약·취소, I6 수신·ack, I8·I9 전송·재전송 | `Runtime/Net/ServerClient.cs` (바꿈), `Runtime/Net/RunOutbox.cs` (새로, `runs/pending.json`). 예약 순서는 `PhoneShell` |
 | 연기 값 받기 | `ISmokeSource` 구현. 마지막 `smoke_ready`·`smoke_state`를 들고 있고 `fire_input`을 보낸다 | `Platform/Mobile/Net/ServerSmokeSource.cs` (새로) |
 | 표시 | 렌즈 합성, 밤 어둡게 하기, 안전 층, "멈추세요" 표시 | `Display/LensCompositor.cs` (바꿈), `Display/SafetyOverlay.cs` (새로) |
-| 현장 확인 | 문틀 오차 검사, 보행 정확도(M2), 케이스 렌즈 조정 | `Instructor/FloorMapEditor.cs`를 줄여 `Instructor/FieldCheck.cs`로 |
+| 현장 확인 | 문틀 오차 검사, 보행 정확도(M2), 케이스 렌즈 조정 | `App/DoorErrorCheck.cs`, `Runtime/MobilePlatform.Diag.cs`, `Display/LensCalibration.cs`. 예전 등록 화면(`Instructor/FloorMapEditor.cs`)은 웹 편집기가 쓰일 때까지 남긴다 |
 | 진단 로그 | 기존 진단 로그. 손 표본을 빼고 버튼·ack·렌즈 간격·중단 확인을 더한다 | `Runtime/MobilePlatform.Diag.cs` (바꿈) |
 
 ## 4. 동작
@@ -132,7 +132,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `End` | run 끝(어떤 결과든), 또는 RUN_START 전 중단 | 잠금 뒤 터치 또는 볼륨 + 짧게 → `Result`(run이 있었을 때) 또는 `Student`(RUN_START 전 중단) |
 | `AlignLost` | 문틀 어긋남, RUN_START 전 정렬 잃음(추적 상실이 `tracking.lost_grace_s`를 넘긴 것 포함) | 잠금 뒤 터치 → `Align`. 볼륨 − 길게 → `End` |
 | `Result` | | "다음 학생" → `Student`. "메뉴" → `Menu` |
-| `FieldCheck` | 메뉴 | 중단 길, 렌즈 값 저장 → `End` → `Menu` |
+| `FieldCheck` | 메뉴 | 중단 길, 렌즈 값 저장 → `End` → `Menu`. 문틀 오차 검사는 손에 든 채라 "메뉴" 버튼 → `Menu`, 정렬을 잃으면 → `Align` |
 
 **겹침 상태**(원래 상태 위에 뜨고, 끝나면 원래 상태로 돌아간다)
 
@@ -301,11 +301,11 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 도구 | 하는 일 | 지금 코드 |
 | --- | --- | --- |
 | 맵 겹쳐 보기 | 정렬 뒤 모든 문틀 윤곽, 손잡이, 기물·버튼 표지를 보인다 | `BuildDoorOutlines` |
-| 문틀 오차 검사 | 문 하나를 고르고 실제 다섯 점(문틀 바닥 둘, 위 둘, 손잡이)을 짚어 cm 오차를 보인다. **받은 맵용은 아직 없음**(12/29: 보행 정확도와 렌즈 조정만 메뉴에 있음) | `FloorMapEditor`의 "문 위치 검사" |
+| 문틀 오차 검사 | 폰을 손에 들고 한다. 가장 가까운 문이 먼저 골라진다. 실제 다섯 점(문틀 바닥 둘, 위 둘, 손잡이)에 + 를 맞추고 화면을 누르면 cm 오차가 보인다. 문이 열려 있어 잴 수 없는 점(손잡이)은 건너뛴다. 재는 동안에는 초록 윤곽을 끈다(눈이 윤곽을 따라가지 않게). A·B에서 `alignment.min_anchor_to_door_m` 안의 문은 전체 평균에서 뺀다 | `App/DoorErrorCheck.cs` |
 | 보행 정확도 (M2) | 착용하고 걸으며 볼륨 + 짧게로 기록. 집계는 `scripts/walk_accuracy_summary.py` | `MobilePlatform.Diag.cs` |
 | 케이스 렌즈 조정 | 케이스마다 한 번: 배율, 기본 렌즈 간격, 위치, 왜곡. `persistentDataPath/mobile_lens.json`에 저장 | `LensCalibration` |
 
-- 결과는 `persistentDataPath/field_checks/`와 진단 로그에 남긴다. 맵(`checks[]`)에 쓰지 않는다. 저장한 맵 버전은 바뀌지 않기 때문이다. 서버에 올릴지는 미결정(10절).
+- 결과는 `persistentDataPath/field_checks/`와 진단 로그에 남긴다. 맵(`checks[]`)에 쓰지 않는다. 문틀 오차 파일은 정렬 한 번에 하나다(오차는 그 정렬의 것이라). 점마다 바로 저장한다. 저장한 맵 버전은 바뀌지 않기 때문이다. 서버에 올릴지는 미결정(10절).
 - 버리는 편집 기능: 새 지도, 구역·출입구·물건·NPC·불·출발점 찍기, 출입구 앞뒤 구역 고르기, A·B 사진·메모 찍기, 임시 저장, 저장(검사 후 교체), 백업 버전.
 
 ### 4.11 이벤트 전송·재전송 (I8, I9)
