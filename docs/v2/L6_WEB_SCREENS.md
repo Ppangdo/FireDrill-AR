@@ -445,7 +445,7 @@ L2가 없어도 L6를 만들고 시험할 수 있어야 한다.
 | `two_versions` | 뷰어 | 같은 맵의 v1·v2 구조가 다르고, run 하나씩 각 버전 위에서 함 |
 
 **자동 시험**
-- `server/tests/test_web_fixtures.py`(pytest): 모든 가짜 응답 파일이 계약 스키마(I10의 `report_list`, `report_detail`, `report_summary`, I11의 `server/app/schemas.py` 모델, `evaluation_result.schema.json`, `map_bundle.schema.json`)를 통과하는지 본다. 그래야 가짜와 진짜가 어긋나지 않는다. CI에서 돈다.
+- `server/tests/test_web_staff.py`, `test_web_reports.py`(pytest): 모든 가짜 응답 파일이 계약 스키마(I10의 `report_list`, `report_detail`, `report_summary`, I11의 `server/app/schemas.py` 모델, `evaluation_result.schema.json`, `map_bundle.schema.json`)를 통과하는지 본다. 그래야 가짜와 진짜가 어긋나지 않는다. CI에서 돈다.
 - 같은 파일: 가짜 서버로 `/staff`, `/staff/reports`, `/static/*.js`가 200인지, 모든 JS·CSS에 `http://`·`https://` 외부 주소가 없는지 본다.
 - JS 시험(`server/tests/js/staff.test.mjs`, `reports.test.mjs`): 순수 함수(경고 계산, 반 묶기, 학번 앞부분, 좌표 변환, 경로 끊기)를 `node --test`로 돌린다. Node가 있으면 pytest가 함께 돌리고 CI에서도 돈다(12/30, 처음 안의 `selftest.html`을 대신한다).
 
