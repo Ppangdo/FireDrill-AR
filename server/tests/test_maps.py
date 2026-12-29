@@ -139,13 +139,16 @@ def test_pairs(client):
     assert len(client.get(VERSIONS).json()["versions"]) == 1
 
 
-def test_authoring(client):
+def test_authoring(client, tmp_path, monkeypatch):
     cfg = client.app.state.settings
     kit = client.get("/maps/authoring-kit").json()
     alignment = json.loads((cfg.config_dir / "mobile_runtime.json").read_text(encoding="utf8"))["alignment"]
     assert kit["settings"]["alignment"].items() >= alignment.items()
     assert kit["settings"]["maps"]["max_file_bytes"] == cfg.maps_max_file_bytes
-    assert client.get("/maps/editor").status_code == 404
+    assert client.get("/maps/editor").status_code == 200
+    with monkeypatch.context() as missing:
+        missing.setattr(cfg, "static_dir", tmp_path / "without-editor")
+        assert client.get("/maps/editor").status_code == 404
     scan = {"scan": ("x.json", b"123")}
     assert client.post("/maps/draft", files=scan).status_code == 422
     client.app.state.convert_scan = lambda raw: {"schema_version": 1, "raw": raw.decode()}

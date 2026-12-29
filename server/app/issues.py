@@ -22,6 +22,22 @@ MESSAGES = {
     "schema_invalid": "이 항목의 형식이나 참조 대상을 확인하세요.",
 }
 
+# schema_invalid by place: what the person must fix. First match wins.
+PLACES = [
+    (r"^\$\.name$", "건물·층 이름을 적으세요."),
+    (r"\.building_id$", "건물 영문 이름을 영문 소문자·숫자·밑줄로 적으세요."),
+    (r"\.floor_map_id$", "맵 식별자를 fm_으로 시작하는 영문 소문자·숫자·밑줄로 적으세요."),
+    (r"^\$\.scenarios\[\d+\]\.id$", "시나리오 영문 이름을 영문 소문자·숫자·밑줄로 적으세요."),
+    (r"\.fire(\.pos|\.origin_zone)?$", "불 위치를 구역 안에 놓으세요."),
+    (r"\.scenarios\[\d+\](\.(player|retry)_spawn.*)?$", "시나리오에 빠진 값이 있습니다. 출발점을 놓았는지 확인하세요."),
+    (r"\.anchors\b", "기준점 A·B를 다시 고르세요."),
+    (r"\.polygon$", "구역의 꼭짓점을 확인하세요."),
+    (r"\.jamb_(left|right)$", "문틀 두 점의 위치를 확인하세요."),
+    (r"\.top_y$", "문 위 높이를 바닥보다 높게 적으세요."),
+    (r"\.door_events\[\d+\]\.edge$", "문 사건의 대상을 문으로 바꾸세요."),
+    (r"\.initial_doors\b", "처음 문 상태의 대상을 문으로 바꾸세요."),
+]
+
 
 def target_at(bundle, path, message):
     value = bundle
@@ -48,7 +64,10 @@ def target_at(bundle, path, message):
 
 def issue(bundle, path, code, level="error", message=""):
     target = target_at(bundle, path, message)
-    ko = MESSAGES[code].format(target=target or "") if code in MESSAGES else message
+    text = MESSAGES.get(code)
+    if code == "schema_invalid":
+        text = next((ko for place, ko in PLACES if re.search(place, path)), text)
+    ko = text.format(target=target or "") if text else message
     return MapIssue(path=path, code=code, level=level, message_ko=ko, target=target)
 
 

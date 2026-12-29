@@ -1,0 +1,931 @@
+{
+  "kit": {
+    "schema_version": 1,
+    "settings": {
+      "scan": {
+        "min_confidence": "medium",
+        "corner_merge_m": 0.1,
+        "door_merge_m": 0.3,
+        "door_merge_deg": 15,
+        "zone_probe_m": 0.3,
+        "zone_gap_m": 0.3,
+        "guide_corridor_segment_m": 10
+      },
+      "editor": {
+        "anchor_level_tol_m": 0.03,
+        "corner_angle_min_deg": 60,
+        "corner_angle_max_deg": 120,
+        "default_ceiling_h_m": 2.4,
+        "default_door_h_m": 2.1,
+        "handle_height_m": 0.95,
+        "handle_inset_m": 0.07,
+        "corridor_split_len_m": 8,
+        "exit_zone_depth_m": 1.5,
+        "snap_m": 0.15,
+        "coord_decimals": 4,
+        "validate_debounce_ms": 600,
+        "object_default_y_m": {
+          "towel": 0.8,
+          "extinguisher": 0.4,
+          "phone": 0.8,
+          "document": 0.75,
+          "bag": 0.5,
+          "alarm": 1.4,
+          "faucet": 0.9,
+          "elevator_button": 1.1,
+          "window": 1.5
+        },
+        "object_movable": {
+          "towel": true,
+          "extinguisher": false,
+          "phone": true,
+          "document": true,
+          "bag": true,
+          "alarm": false,
+          "faucet": false,
+          "elevator_button": false,
+          "window": false
+        }
+      },
+      "alignment": {
+        "min_baseline_m": 1.0,
+        "min_anchor_to_door_m": 1.0
+      },
+      "maps": {
+        "max_scan_bytes": 52428800,
+        "max_file_bytes": 5242880
+      }
+    },
+    "scenario_template": {
+      "schema_version": 1,
+      "id": "s_demo_fire",
+      "building_id": "demo_3f",
+      "player_spawn": {
+        "pos": [
+          6,
+          0,
+          13
+        ],
+        "yaw": 270
+      },
+      "retry_spawn": {
+        "pos": [
+          6,
+          0,
+          13
+        ],
+        "yaw": 270
+      },
+      "fire": {
+        "origin_zone": "z_storage_303",
+        "fire_at_s": 20,
+        "retry_fire_at_s": 10
+      },
+      "initial_doors": {
+        "e_303_door": false
+      },
+      "door_events": [
+        {
+          "edge": "e_303_door",
+          "at_s": 38,
+          "action": "burst_open"
+        }
+      ],
+      "blocked_edges": [],
+      "cues": [
+        {
+          "cue": "sound",
+          "at_s": 0
+        },
+        {
+          "cue": "smell",
+          "at_s": 5
+        },
+        {
+          "cue": "alarm",
+          "at_s": 60
+        }
+      ],
+      "tutorial": {
+        "start_node": "intro_1",
+        "errand_object": "o_document",
+        "return_zone": "z_lab_302",
+        "return_node": "errand_return",
+        "max_s": 300
+      },
+      "npcs": [
+        {
+          "id": "npc_minji",
+          "name": "민지",
+          "persona": "같은 실습실의 후배. 겁이 많아 위급하면 얼어붙는다. 선배 말은 잘 따른다.",
+          "spawn": [
+            8,
+            0,
+            15
+          ],
+          "home_zone": "z_lab_302",
+          "initial_action": "freeze"
+        },
+        {
+          "id": "npc_junho",
+          "name": "준호",
+          "persona": "동기. 급하면 엘리베이터가 빠르다고 믿는다. 직접 말해 주면 설득된다.",
+          "spawn": [
+            -2,
+            0,
+            12
+          ],
+          "home_zone": "z_elev_lobby",
+          "initial_action": "go_elevator"
+        }
+      ],
+      "tuning_targets": [
+        {
+          "zone": "z_corr_n",
+          "kind": "reach_below",
+          "height_m": 1.65,
+          "at_s": 40,
+          "tolerance_s": 5,
+          "why": "북쪽(발화 쪽) 복도가 먼저 위험해진다"
+        },
+        {
+          "zone": "z_corr_m",
+          "kind": "reach_below",
+          "height_m": 1.65,
+          "at_s": 70,
+          "tolerance_s": 5,
+          "why": "중간 복도는 30초 늦게 위험해진다"
+        },
+        {
+          "zone": "z_corr_s",
+          "kind": "stay_above",
+          "height_m": 1.65,
+          "at_s": 150,
+          "why": "남쪽 계단 경로는 150초까지 서서 지날 수 있다"
+        }
+      ],
+      "timeout_s": 240
+    }
+  },
+  "schemas": {
+    "floor_map": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "floor_map.schema.json",
+      "title": "Floor map registered by the instructor (SPEC_MOBILE 4.3). Converts to zone_graph.json.",
+      "type": "object",
+      "required": [
+        "schema_version",
+        "floor_map_id",
+        "version",
+        "building_id",
+        "created_at",
+        "device",
+        "anchors",
+        "zones",
+        "edges",
+        "objects",
+        "npcs",
+        "fire",
+        "checks"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "floor_map_id": {
+          "type": "string",
+          "pattern": "^fm_[a-z0-9_]+$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "incremented on every replace-save"
+        },
+        "building_id": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "created_at": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ISO 8601 time this version was saved"
+        },
+        "device": {
+          "type": "string",
+          "minLength": 1,
+          "description": "device model that registered this version, e.g. SM-S948N"
+        },
+        "anchors": {
+          "type": "object",
+          "required": [
+            "baseline_m",
+            "A",
+            "B"
+          ],
+          "additionalProperties": false,
+          "description": "A is the origin, B lies on +Z at baseline_m (SPEC_MOBILE 4.1)",
+          "properties": {
+            "baseline_m": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "horizontal A-B distance at registration"
+            },
+            "A": {
+              "$ref": "#/$defs/anchor"
+            },
+            "B": {
+              "$ref": "#/$defs/anchor"
+            }
+          }
+        },
+        "zones": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/zone"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/edge"
+          }
+        },
+        "objects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/object"
+          }
+        },
+        "npcs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/npc"
+          }
+        },
+        "fire": {
+          "type": "object",
+          "required": [
+            "origin_zone"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "origin_zone": {
+              "type": "string",
+              "pattern": "^z_"
+            },
+            "pos": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/vec3"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ignition point, optional"
+            }
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/check"
+          }
+        }
+      },
+      "$defs": {
+        "vec2": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "vec3": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "anchor": {
+          "type": "object",
+          "required": [
+            "pos",
+            "photo",
+            "note"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "pos": {
+              "$ref": "#/$defs/vec3"
+            },
+            "photo": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]+\\.(jpg|png)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "guide photo file name next to the map, null if none"
+            },
+            "note": {
+              "type": "string",
+              "description": "one-line description so the same corner is tapped at alignment"
+            }
+          }
+        },
+        "zone": {
+          "type": "object",
+          "required": [
+            "id",
+            "type",
+            "name",
+            "polygon",
+            "ceiling_h"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^z_[a-z0-9_]+$"
+            },
+            "type": {
+              "enum": [
+                "room",
+                "corridor",
+                "stair",
+                "elevator_lobby",
+                "exit",
+                "refuge"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "polygon": {
+              "type": "array",
+              "minItems": 3,
+              "items": {
+                "$ref": "#/$defs/vec2"
+              },
+              "description": "floor [x,z], counter-clockwise seen from above (positive shoelace area)"
+            },
+            "ceiling_h": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "spawn": {
+              "$ref": "#/$defs/vec3"
+            }
+          }
+        },
+        "edge": {
+          "type": "object",
+          "required": [
+            "id",
+            "from",
+            "to",
+            "type",
+            "jamb_left",
+            "jamb_right"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^e_[a-z0-9_]+$"
+            },
+            "from": {
+              "type": "string",
+              "pattern": "^z_"
+            },
+            "to": {
+              "type": "string",
+              "pattern": "^z_"
+            },
+            "type": {
+              "enum": [
+                "door",
+                "opening",
+                "stair"
+              ]
+            },
+            "jamb_left": {
+              "$ref": "#/$defs/vec3",
+              "description": "observed floor point of one jamb (building coords)"
+            },
+            "jamb_right": {
+              "$ref": "#/$defs/vec3",
+              "description": "observed floor point of the other jamb"
+            },
+            "top_y": {
+              "oneOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "height of the lintel; door only"
+            },
+            "handle": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/vec3"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "registered with the door closed"
+            },
+            "side_from_handle": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^z_"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "null = handle on both sides"
+            },
+            "door_open": {
+              "type": "boolean",
+              "description": "initial state, door only (scenario.initial_doors overrides)"
+            }
+          },
+          "if": {
+            "properties": {
+              "type": {
+                "const": "door"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "top_y",
+              "handle",
+              "door_open"
+            ],
+            "properties": {
+              "top_y": {
+                "type": "number"
+              },
+              "handle": {
+                "$ref": "#/$defs/vec3"
+              }
+            }
+          }
+        },
+        "object": {
+          "type": "object",
+          "required": [
+            "id",
+            "kind",
+            "pos",
+            "movable",
+            "zone"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^o_[a-z0-9_]+$"
+            },
+            "kind": {
+              "enum": [
+                "towel",
+                "extinguisher",
+                "phone",
+                "document",
+                "bag",
+                "alarm",
+                "faucet",
+                "elevator_button",
+                "window"
+              ]
+            },
+            "pos": {
+              "$ref": "#/$defs/vec3"
+            },
+            "movable": {
+              "type": "boolean",
+              "description": "true for things that may be moved between trainings; never used as an alignment or check reference"
+            },
+            "zone": {
+              "type": "string",
+              "pattern": "^z_"
+            }
+          }
+        },
+        "npc": {
+          "type": "object",
+          "required": [
+            "id",
+            "zone",
+            "pos"
+          ],
+          "additionalProperties": false,
+          "description": "start position for the scenario NPC with the same id",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^npc_[a-z0-9_]+$"
+            },
+            "zone": {
+              "type": "string",
+              "pattern": "^z_"
+            },
+            "pos": {
+              "$ref": "#/$defs/vec3"
+            }
+          }
+        },
+        "check": {
+          "type": "object",
+          "required": [
+            "target",
+            "point",
+            "measured_at",
+            "error_cm",
+            "method"
+          ],
+          "additionalProperties": false,
+          "description": "registration check (SPEC_MOBILE 4.6): screen outline vs the real structure",
+          "properties": {
+            "target": {
+              "type": "string",
+              "pattern": "^(e|o|z)_[a-z0-9_]+$",
+              "description": "edge, object or zone id"
+            },
+            "point": {
+              "enum": [
+                "jamb_left",
+                "jamb_right",
+                "top_left",
+                "top_right",
+                "handle",
+                "pos"
+              ]
+            },
+            "measured_at": {
+              "type": "string",
+              "minLength": 1
+            },
+            "error_cm": {
+              "type": "number",
+              "minimum": 0
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1,
+              "description": "e.g. screen_tap (tap the real point after realignment), tape"
+            }
+          }
+        }
+      }
+    },
+    "scenario": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "scenario.schema.json",
+      "title": "Scenario (명세서 14.5)",
+      "type": "object",
+      "required": [
+        "schema_version",
+        "id",
+        "building_id",
+        "player_spawn",
+        "fire",
+        "initial_doors",
+        "blocked_edges",
+        "cues",
+        "npcs",
+        "timeout_s"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^s_[a-z0-9_]+$"
+        },
+        "building_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "v2 (INTERFACES I3), optional: Korean display name"
+        },
+        "lighting": {
+          "type": "object",
+          "required": [
+            "mode"
+          ],
+          "additionalProperties": false,
+          "description": "v2 (INTERFACES I3), optional. Missing: the phone uses its night.* settings",
+          "properties": {
+            "mode": {
+              "enum": [
+                "day",
+                "night"
+              ]
+            },
+            "camera_brightness": {
+              "type": "number",
+              "minimum": 0,
+              "description": "camera image brightness factor (L4 4.7)"
+            }
+          }
+        },
+        "player_spawn": {
+          "type": "object",
+          "required": [
+            "pos",
+            "yaw"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "pos": {
+              "$ref": "#/$defs/vec3"
+            },
+            "yaw": {
+              "type": "number"
+            }
+          }
+        },
+        "retry_spawn": {
+          "type": "object",
+          "required": [
+            "pos",
+            "yaw"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "pos": {
+              "$ref": "#/$defs/vec3"
+            },
+            "yaw": {
+              "type": "number"
+            }
+          }
+        },
+        "fire": {
+          "type": "object",
+          "required": [
+            "origin_zone",
+            "fire_at_s"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "origin_zone": {
+              "type": "string",
+              "pattern": "^z_"
+            },
+            "fire_at_s": {
+              "type": "number",
+              "minimum": 0,
+              "description": "seconds after entering PreFire"
+            },
+            "retry_fire_at_s": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "initial_doors": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "propertyNames": {
+            "pattern": "^e_"
+          }
+        },
+        "door_events": {
+          "type": "array",
+          "description": "edge state changes at fixed times after ignition (e.g. a closed door burnt open)",
+          "items": {
+            "type": "object",
+            "required": [
+              "edge",
+              "at_s",
+              "action"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "edge": {
+                "type": "string",
+                "pattern": "^e_"
+              },
+              "at_s": {
+                "type": "number",
+                "minimum": 0
+              },
+              "action": {
+                "enum": [
+                  "burst_open",
+                  "open",
+                  "close"
+                ]
+              }
+            }
+          }
+        },
+        "blocked_edges": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^e_"
+          }
+        },
+        "tutorial": {
+          "type": "object",
+          "required": [
+            "start_node",
+            "errand_object",
+            "return_zone",
+            "return_node",
+            "max_s"
+          ],
+          "additionalProperties": false,
+          "description": "Tutorial ends when the player enters return_zone holding errand_object (or after max_s); return_node plays, its on_end.flow moves to PreFire",
+          "properties": {
+            "start_node": {
+              "type": "string"
+            },
+            "errand_object": {
+              "type": "string",
+              "pattern": "^o_"
+            },
+            "return_zone": {
+              "type": "string",
+              "pattern": "^z_"
+            },
+            "return_node": {
+              "type": "string"
+            },
+            "max_s": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "tuning_targets": {
+          "type": "array",
+          "description": "what the fire config must achieve for this scenario; checked against the reference fire model (contracts/tools/ref_fire.py)",
+          "items": {
+            "type": "object",
+            "required": [
+              "zone",
+              "kind",
+              "height_m",
+              "at_s"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "zone": {
+                "type": "string",
+                "pattern": "^z_"
+              },
+              "kind": {
+                "enum": [
+                  "reach_below",
+                  "stay_above"
+                ]
+              },
+              "height_m": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "at_s": {
+                "type": "number",
+                "minimum": 0,
+                "description": "seconds after ignition"
+              },
+              "tolerance_s": {
+                "type": "number",
+                "minimum": 0
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "reach_below"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "tolerance_s"
+              ]
+            }
+          }
+        },
+        "cues": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "cue",
+              "at_s"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "cue": {
+                "enum": [
+                  "sound",
+                  "smell",
+                  "alarm"
+                ]
+              },
+              "at_s": {
+                "type": "number",
+                "minimum": 0,
+                "description": "seconds after ignition"
+              }
+            }
+          }
+        },
+        "npcs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "persona",
+              "spawn",
+              "initial_action"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^npc_[a-z0-9_]+$"
+              },
+              "name": {
+                "type": "string"
+              },
+              "persona": {
+                "type": "string"
+              },
+              "spawn": {
+                "$ref": "#/$defs/vec3"
+              },
+              "home_zone": {
+                "type": "string",
+                "pattern": "^z_"
+              },
+              "initial_action": {
+                "$ref": "#/$defs/npc_action"
+              }
+            }
+          }
+        },
+        "timeout_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "seconds after ignition"
+        }
+      },
+      "$defs": {
+        "vec3": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "npc_action": {
+          "enum": [
+            "evacuate",
+            "follow_player",
+            "freeze",
+            "ask_help",
+            "go_elevator",
+            "hide"
+          ]
+        }
+      }
+    }
+  }
+}

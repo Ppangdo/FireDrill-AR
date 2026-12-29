@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "ok": false,
+  "issues": [
+    {"path":"$.floor_map.edges[0].handle","code":"door_handle_missing","level":"error","message_ko":"문에 손잡이를 지정하세요.","target":"e_scan_1"},
+    {"path":"$.floor_map.edges[1]","code":"anchor_near_door","level":"warn","message_ko":"기준점에 가까운 문틀입니다.","target":null},
+    {"path":"$.floor_map.zones","code":"no_exit","level":"error","message_ko":"출구 구역을 지정하세요.","target":null}
+  ]
+}

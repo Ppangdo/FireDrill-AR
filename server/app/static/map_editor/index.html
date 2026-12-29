@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>화재 대피 훈련 · 맵 편집기</title>
+<link rel="stylesheet" href="/static/base.css">
+<link rel="stylesheet" href="/static/map_editor/editor.css">
+<script type="module" src="/static/map_editor/editor.js"></script>
+</head>
+<body>
+<header>
+  <strong>맵 편집기</strong><button id="open">열기</button><button id="download">작업 파일 내려받기</button>
+  <button id="undo">되돌리기</button><button id="redo">다시 하기</button>
+  <span id="title"></span><span id="saved"></span><span id="net" role="status">서버 연결 중</span>
+</header>
+<main>
+  <section id="plan">
+    <svg id="drawing" aria-label="층 평면도" tabindex="0"></svg>
+    <div id="tools"><button id="fit">전체 보기</button><span id="hint"></span></div>
+    <div id="scale"></div>
+    <div id="home"><h1>층 도면 열기</h1><div id="sources"></div></div>
+  </section>
+  <aside>
+    <nav></nav>
+    <section id="fields"></section>
+    <section id="problems"><strong id="summary">검사 대기</strong><div id="issues"></div></section>
+  </aside>
+</main>
+<footer role="status" id="message">도면을 열어 주세요.</footer>
+</body>
+</html>
