@@ -40,7 +40,7 @@ namespace FireDrill.Tests.Mobile
             if (_root != null && Directory.Exists(_root)) Directory.Delete(_root, true);
         }
 
-        private static byte[] Photo()
+        internal static byte[] Photo()
         {
             var texture = new Texture2D(8, 8);
             try { return texture.EncodeToJPG(); }
@@ -48,7 +48,7 @@ namespace FireDrill.Tests.Mobile
         }
 
         /// <summary>POST /maps like the web editor.</summary>
-        private async Task<string> Upload(string name, byte[] photo)
+        internal static async Task<string> Upload(string url, string name, byte[] photo)
         {
             JObject Json(string path) => JObject.Parse(File.ReadAllText(Path.Combine(Paths.Repo, path)));
             var map = Json("contracts/examples/floor_map.demo_3f.json");
@@ -68,7 +68,7 @@ namespace FireDrill.Tests.Mobile
                 file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
                 form.Add(file, "\"files\"", "\"a.jpg\"");
                 http.DefaultRequestHeaders.Add("X-Device-Token", TestServer.Token);
-                var response = await http.PostAsync(_server.Url + "/maps", form);
+                var response = await http.PostAsync(url + "/maps", form);
                 var text = await response.Content.ReadAsStringAsync();
                 Assert.IsTrue(response.IsSuccessStatusCode, text);
                 return text;
@@ -97,7 +97,7 @@ namespace FireDrill.Tests.Mobile
             _server = new TestServer();
             yield return _server.Start();
             var photo = Photo();
-            yield return Done(Upload("본관 3층", photo));
+            yield return Done(Upload(_server.Url, "본관 3층", photo));
 
             using (var stranger = Catalog("wrong"))
             {
@@ -121,7 +121,7 @@ namespace FireDrill.Tests.Mobile
                 CollectionAssert.AreEqual(photo, File.ReadAllBytes(catalog.Cache.PhotoPath(Id, 1, "a.jpg")));
 
                 // A newer version is offered, not taken.
-                yield return Done(Upload("본관 3층", photo));
+                yield return Done(Upload(_server.Url, "본관 3층", photo));
                 catalog.Refresh();
                 yield return Done(catalog);
                 row = catalog.Rows.Single();

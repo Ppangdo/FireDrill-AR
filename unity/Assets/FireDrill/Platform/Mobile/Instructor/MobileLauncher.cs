@@ -19,7 +19,9 @@ namespace FireDrill.Platform.Mobile.Instructor
     /// build script makes that scene (no hand-made scenes, 명세서 16.2).
     ///  - The map list (v2 L4 4.9) shows the server's maps and the versions kept on this phone. Choosing one downloads it
     ///    when needed and checks it (MapBundle); the last choice is opened again without the server.
-    ///  - Training loads Bootstrap.unity (scene <see cref="TrainingScene"/>) on the chosen map. Until the web editor can
+    ///  - "Open" loads Bootstrap.unity (scene <see cref="TrainingScene"/>) on the chosen map, with the phone app shell
+    ///    (App/PhoneShell.cs) that does everything from the alignment to the next student in that one scene.
+    ///    Until the web editor can
     ///    make maps, the floor registered on this phone stays in the list as well (RegisteredFloorMapSource).
     ///    "Demo building" trains in zone_graph.json with the A/B of mobile_runtime.json (test only).
     ///  - Floor registration builds an AR session and the instructor editor here at run time. It is the same app as
@@ -45,6 +47,9 @@ namespace FireDrill.Platform.Mobile.Instructor
         /// <summary>The downloaded map chosen for training; null = the floor registered on this phone, if any.</summary>
         BundleFloorMapSource downloaded;
         string chooseError;
+        /// <summary>Sends what earlier runs left on the phone while the menu is open; null = nothing left or no server.</summary>
+        ServerClient unsent;
+        PhoneServer server;
         bool useRegistered, editServer;
         string serverUrl = "http://", deviceId = "", deviceToken = "", serverError;
         List<string> trainingProblems = new List<string>(), trainingNotes = new List<string>();
@@ -74,9 +79,19 @@ namespace FireDrill.Platform.Mobile.Instructor
             useRegistered = downloaded == null && saved != null;
         }
 
-        void OnDestroy() => catalog?.Dispose();
+        void OnDestroy()
+        {
+            catalog?.Dispose();
+            unsent?.Dispose();
+        }
 
-        void Update() => catalog?.Update();
+        void Update()
+        {
+            catalog?.Update();
+            unsent?.Update(Time.unscaledDeltaTime);
+        }
+
+        static string RunsDir => Path.Combine(Application.persistentDataPath, "runs"); // RunRecorder's folder
 
         // ---- downloaded maps ---------------------------------------------------------------------
 
@@ -84,9 +99,20 @@ namespace FireDrill.Platform.Mobile.Instructor
         void Connect()
         {
             catalog?.Dispose();
-            var server = PhoneServer.Load(config.App, out serverError);
+            server = PhoneServer.Load(config.App, out serverError);
             if (server != null) (serverUrl, deviceId, deviceToken) = (server.ServerUrl, server.DeviceId, server.DeviceToken);
             catalog = new MapCatalog(server == null ? null : new MapServer(server, config.Runtime.Network.RequestTimeoutS), cache);
+            var left = RunOutbox.AnyIn(RunsDir) ? new RunOutbox(RunsDir) : null;
+            catalog.InUse = id => left?.Entries.Where(e => e.FloorMapId == id).Select(e => e.FloorMapVersion).ToList();
+            unsent?.Dispose();
+            unsent = null;
+            if (left != null && server != null)
+            {
+                var app = new AppConfig { ServerUrl = server.ServerUrl, DeviceId = server.DeviceId, DeviceToken = server.DeviceToken };
+                unsent = new ServerClient(app, config.Runtime.Network, config.Runtime.Flow.RunCreateWaitS);
+                unsent.UseOutbox(left);
+                unsent.CheckHealth(_ => { });
+            }
             catalog.Refresh();
         }
 
@@ -140,6 +166,12 @@ namespace FireDrill.Platform.Mobile.Instructor
             string path = floorMapPath;
             // PlatformArgs is static and outlives the scene: set the mode every time.
             BootstrapOptions.PlatformArgs["walk_check"] = walkCheck ? "on" : "off";
+            bool shell = onFloor && !useRegistered; // only a map of the server has sessions and runs there (I12)
+            BootstrapOptions.PlatformArgs["phone_shell"] = shell ? "on" : "off";
+            BootstrapOptions.ServerUrl = shell ? server?.ServerUrl : null;
+            BootstrapOptions.DeviceId = shell ? server?.DeviceId : null;
+            BootstrapOptions.DeviceToken = shell ? server?.DeviceToken : null;
+            BootstrapOptions.Offline = shell ? server == null : (bool?)null; // no server: aligning works, training is refused
             var (maps, map) = (cache, downloaded?.Map);
             if (!onFloor) BootstrapOptions.MapSource = null;
             else if (useRegistered)
@@ -245,9 +277,10 @@ namespace FireDrill.Platform.Mobile.Instructor
             {
                 float bw = (w - 100) / 4;
                 GUI.enabled = useRegistered ? trainingMap != null : downloaded != null;
-                if (GUI.Button(new Rect(20, h - 150, bw, 120), "훈련 시작\n(고른 맵)")) StartTraining(onFloor: true);
+                if (GUI.Button(new Rect(20, h - 150, bw, 120), useRegistered ? "훈련 시작\n(등록한 층)" : "이 맵 열기\n(정렬·훈련·현장 확인)")) StartTraining(onFloor: true);
+                GUI.enabled = useRegistered && trainingMap != null; // a downloaded map has it under field check
                 // Same map and wearing checks as training, then marks instead of a run (SPEC_MOBILE 4.6, PLAN M2).
-                if (GUI.Button(new Rect(40 + bw, h - 150, bw, 120), "보행 정확도\n(M2 측정)")) StartTraining(onFloor: true, walkCheck: true);
+                if (GUI.Button(new Rect(40 + bw, h - 150, bw, 120), "보행 정확도\n(등록한 층)")) StartTraining(onFloor: true, walkCheck: true);
                 GUI.enabled = true;
                 if (GUI.Button(new Rect(60 + 2 * bw, h - 150, bw, 120), "데모 건물\n(시험용)")) StartTraining(onFloor: false);
                 if (GUI.Button(new Rect(80 + 3 * bw, h - 150, bw, 120), "층 등록\n(예전 방식)")) StartRegistration();

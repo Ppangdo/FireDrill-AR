@@ -55,15 +55,15 @@ L4 안에서만 쓰는 형식(맵 캐시, 진단 로그, 로컬 run 파일)은 5
 
 | 구성 요소 | 하는 일 | 둘 곳 (새로 = 새 파일) |
 | --- | --- | --- |
-| 앱 셸 | AR 세션·XR Origin·BuildingRoot를 앱이 꺼질 때까지 유지한다. 장면을 다시 읽지 않는다 | `Platform/Mobile/App/PhoneShell.cs` (새로) |
+| 앱 셸 | 맵 하나를 여는 동안 AR 세션·XR Origin·BuildingRoot를 유지한다. 학생이 바뀌어도 장면을 다시 읽지 않는다. 서버에서 받은 맵에서만 켜진다 | `Platform/Mobile/App/PhoneShell.cs`, `Runtime/MobilePlatform.Shell.cs` |
 | 화면 흐름 | 4.2의 상태 머신. 엔진을 참조하지 않는 클래스로 두어 EditMode로 시험한다 | `Platform/Mobile/App/PhoneFlow.cs` (새로) |
-| 손에 든 화면 | 메뉴, 맵 목록, 정렬, 학생 번호, 결과, 현장 확인. 터치를 받는다 | `Platform/Mobile/App/HandheldScreens.cs` (새로, `MobileLauncher` 대체) |
+| 손에 든 화면 | 메뉴, 학생 번호, 예약, 결과. 터치를 받는다. 맵 목록·내려받기는 시작 장면(`MobileLauncher`), 정렬은 `MobilePlatform`이 그린다 | `Platform/Mobile/App/HandheldScreens.cs` |
 | 맵 목록·캐시 | I4 요청, 캐시 저장·읽기, 묶음 검사, `IFloorMapSource` 만들기 | `Platform/Mobile/Maps/MapCatalog.cs`, `MapCache.cs`, `BundleFloorMapSource.cs` (새로) |
 | 정렬 | A·B 터치, 거리 검사, BuildingRoot 배치, 정렬 상태(4.6) | `MobilePlatform.cs`에서 떼어 `Platform/Mobile/Space/AbAlignment.cs` (새로) |
 | 착용 | 착용 단계, 렌즈 간격, 선 키, 문틀 확인, 브리핑, 착용 중 터치 버림 | `Runtime/MobilePlatform.Wearable.cs` (바꿈) |
 | 입력 어댑터 | 볼륨 키·시선 → 의도와 화면 동작(4.3) | `Platform/Mobile/Input/PhoneKeyMap.cs` (새로, 엔진 비참조), `VolumeKeys.cs`, `ChoiceGazeInput.cs` |
 | 버튼 어댑터 | `object_used` → `Intent`, 중복 무시, ack(4.4) | `Platform/Mobile/Input/ObjectUsedAdapter.cs` (새로, 엔진 비참조) |
-| 서버 연결 | I12 run 예약·취소, I6 수신·ack, I8·I9 전송·재전송 | `Runtime/Net/ServerClient.cs` (바꿈), `Platform/Mobile/Net/RunReservation.cs` (새로) |
+| 서버 연결 | I12 run 예약·취소, I6 수신·ack, I8·I9 전송·재전송 | `Runtime/Net/ServerClient.cs` (바꿈), `Runtime/Net/RunOutbox.cs` (새로, `runs/pending.json`). 예약 순서는 `PhoneShell` |
 | 연기 값 받기 | `ISmokeSource` 구현. 마지막 `smoke_ready`·`smoke_state`를 들고 있고 `fire_input`을 보낸다 | `Platform/Mobile/Net/ServerSmokeSource.cs` (새로) |
 | 표시 | 렌즈 합성, 밤 어둡게 하기, 안전 층, "멈추세요" 표시 | `Display/LensCompositor.cs` (바꿈), `Display/SafetyOverlay.cs` (새로) |
 | 현장 확인 | 문틀 오차 검사, 보행 정확도(M2), 케이스 렌즈 조정 | `Instructor/FloorMapEditor.cs`를 줄여 `Instructor/FieldCheck.cs`로 |
@@ -96,6 +96,8 @@ L4 안에서만 쓰는 형식(맵 캐시, 진단 로그, 로컬 run 파일)은 5
 - 정렬은 앱을 끄지 않는 동안 학생 사이에 유지된다. 다음 학생은 5부터 한다.
 - 다음 학생도 8~11을 모두 다시 한다. 렌즈 간격과 선 키는 사람마다 다르다. 문틀 확인은 정렬이 밀렸는지 잡는다(FLOW 4단계).
 - 현장 확인(메뉴 → 현장 확인)은 정렬을 함께 쓰고 run을 만들지 않는다(4.10).
+- **장면은 둘이다** (12/29): 0번이 1·2(맵 목록, 내려받기), 1번이 3부터 끝까지다. "맵 바꾸기"만 0번으로 돌아간다. 정렬은 맵 버전에 묶여 있어 맵을 바꾸면 어차피 다시 짚는다.
+- 데모 건물과 예전에 폰에서 등록한 층은 서버에 없는 맵이라 앱 셸을 켜지 않는다. 전처럼 정렬 뒤 바로 훈련이 시작된다(시험용).
 
 ### 4.2 상태 머신
 
@@ -128,9 +130,9 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `Briefing` | | 볼륨 + 짧게 → `Begin()` → `Training` |
 | `Training` | `Begin()` 뒤 L5가 RUN_START를 남김 | `RunEnded` → `End` |
 | `End` | run 끝(어떤 결과든), 또는 RUN_START 전 중단 | 잠금 뒤 터치 또는 볼륨 + 짧게 → `Result`(run이 있었을 때) 또는 `Student`(RUN_START 전 중단) |
-| `AlignLost` | 문틀 어긋남, RUN_START 전 정렬 잃음 | 잠금 뒤 터치 → `Align` |
+| `AlignLost` | 문틀 어긋남, RUN_START 전 정렬 잃음(추적 상실이 `tracking.lost_grace_s`를 넘긴 것 포함) | 잠금 뒤 터치 → `Align`. 볼륨 − 길게 → `End` |
 | `Result` | | "다음 학생" → `Student`. "메뉴" → `Menu` |
-| `FieldCheck` | 메뉴 | "메뉴" 또는 중단 길 → `Menu` |
+| `FieldCheck` | 메뉴 | 중단 길, 렌즈 값 저장 → `End` → `Menu` |
 
 **겹침 상태**(원래 상태 위에 뜨고, 끝나면 원래 상태로 돌아간다)
 
@@ -299,7 +301,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 도구 | 하는 일 | 지금 코드 |
 | --- | --- | --- |
 | 맵 겹쳐 보기 | 정렬 뒤 모든 문틀 윤곽, 손잡이, 기물·버튼 표지를 보인다 | `BuildDoorOutlines` |
-| 문틀 오차 검사 | 문 하나를 고르고 실제 다섯 점(문틀 바닥 둘, 위 둘, 손잡이)을 짚어 cm 오차를 보인다 | `FloorMapEditor`의 "문 위치 검사" |
+| 문틀 오차 검사 | 문 하나를 고르고 실제 다섯 점(문틀 바닥 둘, 위 둘, 손잡이)을 짚어 cm 오차를 보인다. **받은 맵용은 아직 없음**(12/29: 보행 정확도와 렌즈 조정만 메뉴에 있음) | `FloorMapEditor`의 "문 위치 검사" |
 | 보행 정확도 (M2) | 착용하고 걸으며 볼륨 + 짧게로 기록. 집계는 `scripts/walk_accuracy_summary.py` | `MobilePlatform.Diag.cs` |
 | 케이스 렌즈 조정 | 케이스마다 한 번: 배율, 기본 렌즈 간격, 위치, 왜곡. `persistentDataPath/mobile_lens.json`에 저장 | `LensCalibration` |
 
@@ -312,12 +314,13 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | --- | --- |
 | run 예약 | 서버가 꼭 있어야 한다. 실패하면 훈련을 시작하지 않는다. 지금의 "로컬 run으로 계속"(`_localRuns`)은 폰에서 쓰지 않는다 |
 | 훈련 중 | L5 이벤트는 먼저 로컬 run 파일(`runs/{run_id}.jsonl`)에 쓴다(있음). `network.upload_interval_s`마다 묶어 보낸다(있음) |
-| 보낸 위치 | 서버가 준 `last_seq`를 `runs/pending.json`에 적는다. 다음은 `last_seq + 1`부터 보낸다. 서버는 `(run_id, seq)` 중복을 버린다(있음) |
+| 보낸 위치 | 항목은 RUN_START 바로 전에 만든다. 서버가 준 `last_seq`를 `runs/pending.json`에 적는다. 다음은 `last_seq + 1`부터 보낸다. 서버는 `(run_id, seq)` 중복을 버린다(있음) |
 | 실패 (5xx, 망) | `network.retry_delays_s` 뒤 다시. 다 실패하면 오프라인으로 두고 `network.offline_probe_s`마다 `/health`(있음). 큐는 버리지 않는다 |
 | 닫힌 run | 서버가 `closed`로 닫은 run에도 events·finish를 보낸다. 서버가 받아 저장한다(I12) |
 | 4xx | 그 묶음을 버리지 않는다(지금은 버림). 진단 로그에 남기고 그 run 전송을 멈춘다. 결과 화면에 "서버 거절: 선생님 확인"을 보인다 |
 | run 끝 | 이벤트를 다 보낸 뒤 `finish`(I9). 그다음 `report`(LLM 문장, `network.report_timeout_s`). 문장이 늦으면 결과 화면은 점수와 문장 틀로 먼저 보인다(있음) |
-| 앱을 다시 켬 | `runs/pending.json`에 남은 run을 이어 보낸다. 다 보내면 그 항목을 지운다 |
+| 앱을 다시 켬 | `runs/pending.json`에 남은 run을 이어 보낸다(이벤트는 `runs/{run_id}.jsonl`에서 읽는다). 시작 장면에서도 보낸다. 서버가 거절했던 run도 다시 시도한다. 다 보내면 그 항목을 지운다. 끝나기 전에 앱이 꺼진 run은 이벤트만 보낸다(결과 없음). 닫는 것은 서버가 한다(`runs.stale_s`) |
+| run 취소 | RUN_START 전 중단은 `POST /runs/{rid}/cancel`. 답을 받을 때까지 다시 보낸다(앱을 끄면 서버가 `runs.stale_s`로 닫는다) |
 | WS 끊김 | **멈추지 않는다.** 훈련은 계속하고 이벤트는 쌓았다가 다시 보낸다. 지금의 ping 감시 일시정지(`ServerDisconnected`)는 폰에서 쓰지 않는다. L4는 I14 `NetworkConnected`를 false로 넣고, 돌아오면 true로 넣는다. 화면 구석에 "서버 연결 끊김"만 보인다. `network.lost_abort_s`(`runtime.json`)를 넘기면 L5가 ABORT(system, network) |
 | 상태 보고 | WS `status`를 `network.ws_status_interval_s`마다(있음). 선택 칸 `phase`(I12 값)를 더한다 |
 | 연기 값 (I15) | `ISmokeSource.Send`는 바로 보낸다. 쌓지 않는다. 끊긴 동안의 `fire_input`은 버리고, 다시 붙으면 마지막 것 하나만 보낸다. 받은 값은 메인 스레드에서 `Received`로 알린다. 새 값이 없으면 마지막 값을 그대로 준다 |
@@ -333,7 +336,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `maps/{floor_map_id}/v{version}/files/{name}` | A·B 안내 사진 | 새로 |
 | `server.json` | `{server_url, device_id, device_token}`. 있으면 `app_config.json`보다 먼저 쓴다. 값이 틀리면 다른 서버로 넘어가지 않고 알린다 | 새로 |
 | `runs/{run_id}.jsonl` | L5 이벤트 로그 (`log_event.schema.json`) | 있음 |
-| `runs/pending.json` | `[{run_id, session_id, last_seq, finish: {...}?, report_requested}]` | 새로 |
+| `runs/pending.json` | `[{run_id, session_id, floor_map_id, floor_map_version, last_seq, finish: {...} 또는 null, report_requested}]`. 맵 버전은 캐시에서 지우지 않으려고 적는다(4.9). 학생 번호는 적지 않는다 | 있음 |
 | `diag/{session}.jsonl` | 진단 로그 (`diag_event.schema.json`) | 있음, 종류 바꿈 |
 | `field_checks/{floor_map_id}_v{version}_{time}.json` | 문틀 오차 검사 결과 | 새로 |
 | `mobile_lens.json` | 케이스 렌즈 조정 결과(설정 파일보다 먼저 읽음) | 있음 |
@@ -369,8 +372,8 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `ack` | 새로 | `press_id`, `result`, `reason`, `t`, 보낸 시각, 보내기 실패 여부 |
 | `lens_fit` | 새로 | 시작 값, 끝 값(mm), 걸린 시간 |
 | `abort` | 새로 | 시작(키·교관·망·추적), 확인 결과(멈춤·계속), L4 상태 |
-| `net` | 새로 | WS 연결·끊김, 전송 실패, 오프라인 전환 |
-| `phase` | 새로 | L4 상태 바뀜 (`from`, `to`) |
+| `net` | 있음 | WS가 붙거나 끊길 때 `ws`, `server`(연결 상태), `error`(마지막 오류) |
+| `phase` | 있음 | L4 상태 바뀜 (`from`, `to`) |
 
 ### 5.5 설정 키
 
@@ -406,6 +409,8 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `lens_fit.done_hold_s` | "하나로 보임" 볼륨 + 길게 시간 |
 | `participant.max_grade`, `.max_class`, `.max_number` | 학생 번호 범위 (3 / 20 / 60). 서버도 이 파일에서 읽는다(I12) |
 | `end.touch_unlock_s` | 끝·정렬 잃음 화면에서 터치를 받기 시작하는 시간 |
+| `smoke.ready_timeout_s` | 예약 뒤 연기 계산기의 `smoke_ready`를 기다리는 시간 (20) |
+| `device.min_battery_pct` | 이보다 낮으면 훈련 시작을 막음 (20). 배터리를 읽을 수 없으면 막지 않음 |
 | `night.enabled`, `night.camera_brightness`, `night.min_camera_brightness` | 밤 연출 기본값과 카메라 영상 밝기 하한 |
 | `safety.door_outline_width_m`, `safety.door_outline_color` | 문틀 윤곽 |
 | `safety.button_marker_radius_m`, `safety.button_marker_color`, `safety.button_clear_radius_m` | 버튼 기물 표지, 가상 모델이 비켜 그릴 거리 |
@@ -606,5 +611,7 @@ L2, L5가 없어도 시험할 수 있게 한다.
 남은 차이: 없음.
 
 > 12/17: INTERFACES **v1.2**에 맞춰 본문을 고쳤다. 무엇이 바뀌었는지는 INTERFACES "v1.2에서 정한 것"에 있다.
+
+> 12/29 (꾸러미 11): 앱 셸·학생 번호·예약·전송·연기 값 받기를 구현하며 3, 4.1, 4.2, 4.10, 4.11, 5.1, 5.4, 5.5절을 코드에 맞췄다. 실제 계산기가 나올 때까지 받은 맵에서 훈련하려면 서버 PC에서 `scripts/fake_smoke.py`를 켜 둔다.
 
 > 12/29: INTERFACES **v1.4**(I15 연기 값)에 맞춰 1, 2, 3, 4.1, 4.2, 4.7, 4.11, 7.1, 9절을 고쳤다.
