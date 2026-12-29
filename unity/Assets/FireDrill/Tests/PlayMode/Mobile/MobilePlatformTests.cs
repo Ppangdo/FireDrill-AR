@@ -112,7 +112,7 @@ namespace FireDrill.Tests.Mobile
                 foreach (var d in occluding.Doors.Values)
                 {
                     var leaf = d.transform.Find("Leaf");
-                    Assert.IsFalse(leaf.GetComponent<Renderer>().enabled, "the real door is in the camera image");
+                    Assert.IsFalse(leaf.GetComponent<Renderer>().enabled, "hidden until the map is aligned (ArDoors)");
                     Assert.IsTrue(leaf.GetComponent<Collider>().enabled, "closed leaf still blocks raycasts");
                     Assert.IsFalse(d.transform.Find("Handle").GetComponent<Renderer>().enabled);
                 }
@@ -220,6 +220,120 @@ namespace FireDrill.Tests.Mobile
             Assert.AreEqual("z_lab_302", boot.Config.Graph.ZoneAt(mobile.Head));
             Assert.AreEqual(6f, mobile.Head.X, 0.01f);
             Assert.AreEqual(13f, mobile.Head.Z, 0.01f);
+        }
+
+        [UnityTest]
+        public IEnumerator Mobile_ArDoor_ClosedAfterTheCheck_SwingsAwayWhenNear_OpensOnlyByWalkingThrough()
+        {
+            var fake = new FakeTracking { Tracking = true };
+            Bootstrap boot = null;
+            MobilePlatform mobile = null;
+            yield return LaunchMobile(fake, (b, m) => { boot = b; mobile = m; });
+            yield return null;
+            var door = boot.Building.Doors["e_302_door"]; // room 302 (x > 2) to the corridor (x < 2), centre (2, 13)
+            var leaf = door.transform.Find("Leaf");
+            var closed = door.transform.localRotation;
+            float swing = boot.Config.Runtime.Scene.DoorSwingS;
+            Assert.IsFalse(door.Visible, "not aligned");
+            Assert.IsTrue(mobile.TryAlign(Vector3.zero, new Vector3(0, 0, 2f)));
+            yield return null;
+            Assert.IsFalse(door.Visible, "outlines are being compared with the real frames");
+            fake.Camera = At(boot, 6f, 13f);
+            mobile.ConfirmDoorCheck();
+            yield return null;
+            yield return null;
+            Assert.IsTrue(door.Visible);
+            yield return Wait(() => boot.Flow.State == FlowState.Tutorial, 10, () => $"state {boot.Flow.State}, paused {boot.Flow.PauseReasons}");
+            Shoot(boot, 3.6f, 13f, "ar_door_closed");
+
+            IEnumerator Walk(float from, float to)
+            {
+                for (float x = from; Mathf.Abs(x - to) > 0.02f; x = Mathf.MoveTowards(x, to, 0.04f))
+                {
+                    fake.Camera = At(boot, x, 13f);
+                    yield return null;
+                }
+                fake.Camera = At(boot, to, 13f);
+                yield return Settle();
+            }
+            IEnumerator Settle()
+            {
+                yield return null;
+                yield return null;
+                yield return Wait(() => !door.Moving, swing + 5f, () => "door never stops");
+            }
+            int Opened() => boot.Recorder.Events.Count(e => e.Type == EventTypes.DoorOpen);
+            // Where the leaf's middle is, across the wall: + = in the room.
+            float Side() => boot.Building.transform.InverseTransformPoint(leaf.position).x - 2f;
+
+            // Waiting in front (0.8 m): stays closed.
+            yield return Walk(6f, 2.8f);
+            Assert.IsFalse(door.Pushed);
+            Assert.Less(Quaternion.Angle(closed, door.transform.localRotation), 0.5f);
+
+            // Right at the leaf: it swings into the corridor, away from the trainee. Nothing is logged yet.
+            yield return Walk(2.8f, 2.35f);
+            Assert.IsTrue(door.Pushed);
+            Assert.AreEqual(90f, Quaternion.Angle(closed, door.transform.localRotation), 0.5f);
+            Assert.Less(Side(), -0.4f, "away from the trainee");
+            Assert.IsFalse(door.IsOpen, "the engine's door is still closed");
+            Assert.AreEqual(0, Opened());
+            Shoot(boot, 3.6f, 13f, "ar_door_pushed");
+
+            // Stepping back closes it.
+            yield return Walk(2.35f, 3f);
+            Assert.IsFalse(door.Pushed);
+            Assert.Less(Quaternion.Angle(closed, door.transform.localRotation), 0.5f);
+            Assert.AreEqual(0, Opened());
+
+            // Walking through opens it for good.
+            yield return Walk(3f, 1f);
+            Assert.IsTrue(door.IsOpen);
+            Assert.AreEqual(1, Opened());
+            Assert.AreEqual(90f, Quaternion.Angle(closed, door.transform.localRotation), 0.5f);
+            Assert.Less(Side(), -0.4f, "stays where it was pushed");
+
+            // From the corridor side the next door (room 303, x > 2) swings into the room.
+            door = boot.Building.Doors["e_303_door"];
+            leaf = door.transform.Find("Leaf");
+            fake.Camera = At(boot, 1.7f, 20f, 90f);
+            yield return Settle();
+            Assert.IsTrue(door.Pushed);
+            Assert.Greater(Side(), 0.4f, "away from the trainee");
+            Assert.AreEqual(1, Opened());
+        }
+
+        /// <summary>What the phone draws (grey instead of the camera image) from building point (x, z) → out/playmode/mobile.</summary>
+        private static void Shoot(Bootstrap boot, float x, float z, string name)
+        {
+            var pose = At(boot, x, z);
+            var go = new GameObject("Shot");
+            var rt = new RenderTexture(960, 540, 24);
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            var before = RenderTexture.active;
+            try
+            {
+                go.transform.SetPositionAndRotation(pose.position, pose.rotation);
+                var cam = go.AddComponent<Camera>();
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = Color.gray;
+                cam.nearClipPlane = 0.05f;
+                cam.fieldOfView = 70f;
+                cam.targetTexture = rt;
+                cam.Render();
+                RenderTexture.active = rt;
+                tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                tex.Apply();
+                Directory.CreateDirectory(OutDir);
+                File.WriteAllBytes(Path.Combine(OutDir, name + ".png"), tex.EncodeToPNG());
+            }
+            finally
+            {
+                RenderTexture.active = before;
+                Object.DestroyImmediate(go);
+                Object.DestroyImmediate(rt);
+                Object.DestroyImmediate(tex);
+            }
         }
 
         [UnityTest]

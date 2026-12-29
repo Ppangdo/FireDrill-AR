@@ -7,7 +7,9 @@
         "FireDrill.Core",
         "FireDrill.Runtime",
         "FireDrill.Platform.Mobile.Input",
-        "FireDrill.Platform.Mobile.Display"
+        "FireDrill.Platform.Mobile.Display",
+        "FireDrill.Platform.Mobile.Maps",
+        "FireDrill.Platform.Mobile.Runtime"
     ],
     "includePlatforms": [
         "Editor"

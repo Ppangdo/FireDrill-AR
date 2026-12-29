@@ -12,6 +12,8 @@ using UnityEngine;
 using Debug = UnityEngine.Debug;
 using Object = UnityEngine.Object;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("FireDrill.Tests.Mobile.PlayMode")]
+
 namespace FireDrill.Tests.PlayMode
 {
     internal static class Paths
@@ -52,6 +54,7 @@ namespace FireDrill.Tests.PlayMode
             psi.RedirectStandardError = true;
             psi.EnvironmentVariables["DATABASE_URL"] = "sqlite:///" + db;
             psi.EnvironmentVariables["LLM_MODE"] = "fake";
+            psi.EnvironmentVariables["MAPS_DIR"] = Path.Combine(Paths.Out, $"server_maps_{port}");
             psi.EnvironmentVariables["DEVICE_TOKENS"] = $"{Device}:{Token},staff:staff-token";
             psi.EnvironmentVariables["ANTHROPIC_API_KEY"] = "";
             _proc = Process.Start(psi);

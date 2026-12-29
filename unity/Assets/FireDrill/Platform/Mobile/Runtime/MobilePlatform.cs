@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using FireDrill.Core;
 using FireDrill.Platform.Mobile.Input;
+using FireDrill.Platform.Mobile.Maps;
 using FireDrill.Runtime;
 using Unity.XR.CoreUtils;
 using UnityEngine;
@@ -48,14 +49,15 @@ namespace FireDrill.Platform.Mobile
         private ARRaycastManager _rays;
         private readonly List<ARRaycastHit> _hits = new List<ARRaycastHit>();
         private GameObject _outlines;
+        private ArDoors _arDoors;         // closed doors drawn over the open real ones (Space/ArDoors.cs)
 
         private long? _frameNs;           // capture time of the newest camera frame
         private bool _appPaused;
         private Vec3 _head, _forward = new Vec3(0, 0, 1);
-        private int _alignment;           // alignment generation: every confirmed A/B pair increments it
-        private int _step;                // 0: waiting for A, 1: waiting for B
-        private bool _awaitConfirm;       // A/B accepted, the instructor still has to confirm a door outline
-        private Vector3 _worldA;
+        private AbAlignment _align;       // A/B taps, placement and its state (Space/AbAlignment.cs)
+        private IAnchorGuide _guide;      // A/B photos and notes of a downloaded map, or null
+        private readonly Texture2D[] _guidePhotos = new Texture2D[2];
+        private readonly bool[] _guideLoaded = new bool[2];
         private string _feedback = "";
         private bool _lost;               // tracking stopped after it had been seen; the next tracked frame is a regain
         private string _lostShown = "";   // why, in words for the screen
@@ -91,7 +93,7 @@ namespace FireDrill.Platform.Mobile
         public void Teleport(Vec3 feet, float yawDeg)
         {
             TeleportTarget = feet;
-            if (_alignment == 0) _head = new Vec3(feet.X, _standing.Height, feet.Z);
+            if (Alignment == 0) _head = new Vec3(feet.X, _standing.Height, feet.Z);
         }
 
         public Vec3 TeleportTarget { get; private set; }
@@ -123,10 +125,11 @@ namespace FireDrill.Platform.Mobile
         public Func<string, bool> IsDoorOpen { private get; set; }
 
         /// <summary>Alignment generation (0 = never aligned).</summary>
-        public int Alignment => _alignment;
+        public int Alignment => _align?.Generation ?? 0;
+        public AlignmentState AlignmentState => _align.State;
         public string Feedback => _feedback;
-        public int AlignmentStep => _step;
-        public bool AwaitingDoorConfirm => _awaitConfirm;
+        public int AlignmentStep => _align.WaitingForB ? 1 : 0;
+        public bool AwaitingDoorConfirm => !_wearable && _align.State == AlignmentState.Placed;
         public TrackedBuildingSpace TrackedSpace => _space;
         public BuildingView Building => _building;
         public ZoneGraph Graph => _map.Graph;
@@ -145,11 +148,15 @@ namespace FireDrill.Platform.Mobile
             _space = new TrackedBuildingSpace(_building, _cfg.Tracking?.MaxRegainJumpM ?? float.PositiveInfinity);
             _doors = new DoorCrossingDetector(_map.Graph, _cfg.DoorCrossing);
             _standing = new StandingHeightMeter(_cfg.Rig.StandingAverageS, _cfg.Rig.DefaultStandingM);
-            if (!_map.TryGetAnchors(out _, out _))
+            if (!_map.TryGetAnchors(out var anchorA, out var anchorB))
                 throw new InvalidOperationException("the floor map has no A/B anchors");
+            _align = new AbAlignment(_building.transform, _space, anchorA, anchorB,
+                                     new AlignmentLimits(_cfg.Alignment.MinBaselineM, _cfg.Alignment.HeightToleranceM));
+            _guide = _map as IAnchorGuide;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             BuildArRig(ctx.Parent);
             BuildDoorOutlines();
+            if (_cfg.ArDoor != null) _arDoors = new ArDoors(_building, _map, _cfg.ArDoor);
             BuildVolumeAbort();
             InitWearable(ctx);
             InitDiag(ctx);
@@ -318,7 +325,7 @@ namespace FireDrill.Platform.Mobile
 
             if (!_space.Ready)
             {
-                if (!_awaitConfirm && !_placed && !Wearing) HandleAlignmentTouch();
+                if (_align.State == AlignmentState.None && !Wearing) HandleAlignmentTouch();
                 return;
             }
             if (!_space.TryReadHead(out var pose, out long stamp)) return;
@@ -334,7 +341,7 @@ namespace FireDrill.Platform.Mobile
                 ResetTouch();
                 return;
             }
-            var crossing = _doors.Observe(_head, stamp * 1e-9, _alignment);
+            var crossing = _doors.Observe(_head, stamp * 1e-9, Alignment);
             if (crossing.HasValue && IsDoorOpen != null && !IsDoorOpen(crossing.Value.EdgeId))
             {
                 Debug.Log($"[FireDrill] mobile door crossing {crossing.Value}");
@@ -342,6 +349,10 @@ namespace FireDrill.Platform.Mobile
             }
             if (_cfg.Handheld.TouchControls && !Wearing) HandleWorldTouch();
         }
+
+        /// <summary>After Update, so the doors follow this frame's head. Hidden while outlines are compared with the real frames.</summary>
+        private void LateUpdate() =>
+            _arDoors?.Update(_space.Aligned && !_outlines.activeSelf && !_walkCheck, _space.Ready ? _head : (Vec3?)null);
 
         /// <param name="why">Reason for the log and diag file (English, stable).</param>
         /// <param name="shown">The same reason in words for the screen.</param>
@@ -364,7 +375,7 @@ namespace FireDrill.Platform.Mobile
         {
             _lost = false;
             float jump = _space.LastRegainJumpM;
-            bool placing = _placed || _awaitConfirm || _step == 1; // A/B in progress: the tapped world points moved too
+            bool placing = _align.State == AlignmentState.Placed || _align.WaitingForB; // A/B in progress: the tapped world points moved too
             bool broken = (wasAligned && !_space.Aligned) || (placing && jump > _space.MaxRegainJumpM);
             DiagRegain(jump, !broken);
             if (!broken)
@@ -379,10 +390,7 @@ namespace FireDrill.Platform.Mobile
         /// <summary>The map is off the real floor: drop the alignment and go back to tapping A/B.</summary>
         private void AlignmentLost(string feedback)
         {
-            _space.InvalidateAlignment();
-            _step = 0;
-            _awaitConfirm = false;
-            _placed = false;
+            _align.Invalidate();
             if (Wearing) WearStep = WearStep.Off; // the trainee stops; the instructor takes the phone out and realigns
             if (_outlines != null) _outlines.SetActive(false);
             ResetTouch();
@@ -399,21 +407,21 @@ namespace FireDrill.Platform.Mobile
             // Capture at the crosshair, wherever the finger lands: the live A-B hint is measured at the screen centre,
             // and a finger tap on the floor point would hide it and land somewhere else (11/29: 2.73 m vs 2.00 m).
             var pixel = new Vector2(Screen.width / 2f, Screen.height / 2f);
-            if (_step == 0)
+            if (!_align.WaitingForB)
             {
-                if (!RaycastFloor(pixel, out _worldA)) { _feedback = "A 아래에서 바닥면을 찾지 못했습니다. 폰을 천천히 움직이며 다시 누르세요."; return; }
-                _step = 1;
+                if (!RaycastFloor(pixel, out var tappedA)) { _feedback = "A 아래에서 바닥면을 찾지 못했습니다. 폰을 천천히 움직이며 다시 누르세요."; return; }
+                _align.TapA(tappedA);
                 _feedback = "";
                 return;
             }
             var ray = _camera.ScreenPointToRay(pixel);
-            var ground = new Plane(Vector3.up, _worldA);
+            var ground = new Plane(Vector3.up, _align.WorldA);
             if (!ground.Raycast(ray, out float range) || range > _camera.farClipPlane)
             {
                 _feedback = "B는 화면에 보이는 바닥에 + 를 맞추고 누르세요.";
                 return;
             }
-            TryAlign(_worldA, ray.GetPoint(range));
+            TryAlign(_align.WorldA, ray.GetPoint(range));
         }
 
         /// <summary>Place BuildingRoot from the real floor corners A and B (world, tracked). The tapped A–B length must
@@ -421,58 +429,45 @@ namespace FireDrill.Platform.Mobile
         /// after <see cref="ConfirmDoorCheck"/>. False when the pair is rejected or the session is not tracking.</summary>
         public bool TryAlign(Vector3 worldA, Vector3 worldB)
         {
-            _step = 0;
-            _map.TryGetAnchors(out var a, out var b);
-            var check = TwoPointAlignment.Solve(new Vec3(worldA.x, worldA.y, worldA.z), new Vec3(worldB.x, worldB.y, worldB.z),
-                Vec2.Distance(a, b), new AlignmentLimits(_cfg.Alignment.MinBaselineM, _cfg.Alignment.HeightToleranceM));
-            if (!check.Ok || !_space.Tracking)
+            float registered = _align.BaselineM;
+            if (!_align.TryPlace(worldA, worldB, out var check))
             {
                 _feedback = !check.Ok
-                    ? $"A·B가 맞지 않습니다 ({FloorMapLabels.Of(check.Status)}: 잰 A-B {check.BaselineM:F2} m, 등록 {Vec2.Distance(a, b):F2} m). A부터 다시 누르세요."
+                    ? $"A·B가 맞지 않습니다 ({FloorMapLabels.Of(check.Status)}: 잰 A-B {check.BaselineM:F2} m, 등록 {registered:F2} m). A부터 다시 누르세요."
                     : "위치 추적 중이 아닙니다.";
                 Debug.Log("[FireDrill] mobile " + _feedback);
-                DiagAlign(false, check.Ok ? "not_tracking" : FireDrillJson.EnumName(check.Status), worldA, worldB, check.BaselineM, Vec2.Distance(a, b));
+                DiagAlign(false, check.Ok ? "not_tracking" : FireDrillJson.EnumName(check.Status), worldA, worldB, check.BaselineM, registered);
                 return false;
             }
-            _space.InvalidateAlignment(); // a new placement needs its own door check
-            var root = RootAlignment.Solve(worldA, worldB, a, b);
-            _building.transform.SetPositionAndRotation(root.position, root.rotation);
-            _alignment++;
+            var root = _building.transform;
             _doors.Reset();
             _feedback = "";
-            Debug.Log($"[FireDrill] mobile alignment #{_alignment}: A={worldA} B={worldB} A-B={check.BaselineM:F3} m (error {check.BaselineErrorM:+0.000;-0.000} m) root={root.position} yaw={root.rotation.eulerAngles.y:0.0}");
-            DiagAlign(true, FireDrillJson.EnumName(check.Status), worldA, worldB, check.BaselineM, Vec2.Distance(a, b));
+            Debug.Log($"[FireDrill] mobile alignment #{Alignment}: A={worldA} B={worldB} A-B={check.BaselineM:F3} m (error {check.BaselineErrorM:+0.000;-0.000} m) root={root.position} yaw={root.rotation.eulerAngles.y:0.0}");
+            DiagAlign(true, FireDrillJson.EnumName(check.Status), worldA, worldB, check.BaselineM, registered);
             if (_wearable) Placed(); // wearing checks next: the door check happens in the case (모바일 명세 7장)
             else if (_cfg.Alignment.RequireDoorConfirm)
-            {
-                _awaitConfirm = true;
                 _outlines.SetActive(true);
-            }
-            else _space.ConfirmAlignment();
+            else _align.Confirm();
             return true;
         }
 
         /// <summary>The instructor saw a door outline (not A or B) on the real door: training may resume.</summary>
         public void ConfirmDoorCheck()
         {
-            if (!_awaitConfirm) return;
-            _awaitConfirm = false;
+            if (!AwaitingDoorConfirm || !_align.Confirm()) return;
             _outlines.SetActive(false);
-            _space.ConfirmAlignment();
             DiagConfirm("door outline matches (handheld)");
-            Debug.Log($"[FireDrill] mobile alignment #{_alignment} confirmed on a door outline");
+            Debug.Log($"[FireDrill] mobile alignment #{Alignment} confirmed on a door outline");
         }
 
         /// <summary>The outline did not match: tap A and B again.</summary>
         public void RejectDoorCheck()
         {
-            _awaitConfirm = false;
             _outlines.SetActive(false);
-            _space.InvalidateAlignment();
-            _step = 0;
+            _align.Invalidate();
             _feedback = "문틀 윤곽이 맞지 않았습니다. A와 B를 다시 짚으세요.";
             DiagReject("door outline did not match (handheld)");
-            Debug.Log($"[FireDrill] mobile alignment #{_alignment} rejected at the door check");
+            Debug.Log($"[FireDrill] mobile alignment #{Alignment} rejected at the door check");
         }
 
         private bool RaycastFloor(Vector2 pixel, out Vector3 point)
@@ -573,8 +568,8 @@ namespace FireDrill.Platform.Mobile
             var matrix = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             float w = Screen.width / scale;
-            if (_placed) DrawWearPanel(w);
-            else if (_awaitConfirm)
+            if (AwaitingWearChecks) DrawWearPanel(w);
+            else if (AwaitingDoorConfirm)
             {
                 GUI.Box(new Rect(10, 10, w - 20, 54), "확인: 초록 문틀 윤곽(A·B 근처가 아닌 문)이 실제 문에 겹치나요?");
                 if (GUI.Button(new Rect(10, 70, 200, 60), "맞음: 시작")) ConfirmDoorCheck();
@@ -584,15 +579,18 @@ namespace FireDrill.Platform.Mobile
             {
                 string prompt = _space.Aligned ? "위치를 다시 찾는 중… 제자리에서 폰을 천천히 움직이세요 (정렬은 그대로)"
                               : !SessionTracking ? "위치를 잡는 중… 폰을 천천히 움직이세요"
-                              : _step == 0 ? "정렬: 바닥 모서리 A에 + 를 맞추고 화면을 누르세요"
+                              : !_align.WaitingForB ? "정렬: 바닥 모서리 A에 + 를 맞추고 화면을 누르세요"
                               : "정렬: 바닥 모서리 B에 + 를 맞추고 화면을 누르세요" + BaselineHint();
-                GUI.Box(new Rect(10, 10, w - 20, 80), prompt + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
+                string note = _space.Aligned ? "" : GuideNote();
+                GUI.Box(new Rect(10, 10, w - 20, note.Length > 0 ? 100 : 80),
+                        prompt + (note.Length > 0 ? "\n" + note : "") + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
+                if (!_space.Aligned) DrawGuidePhoto(new Rect(10, 120, 240, 180));
             }
             if (_space.Ready && _wearable) DrawWearAgainButton();
             if (_walkCheck) DrawWalkCheck(w);
             if (_cfg.Handheld.TouchControls) DrawHandheldButtons();
             GUI.matrix = matrix;
-            if (!_space.Aligned && !_awaitConfirm && !_placed && SessionTracking)
+            if (_align.State == AlignmentState.None && SessionTracking)
             {
                 // Crosshair: A and B are captured here.
                 float cx = Screen.width / 2f, cy = Screen.height / 2f, arm = 24f * scale, thick = 2f * scale;
@@ -601,12 +599,44 @@ namespace FireDrill.Platform.Mobile
                 GUI.DrawTexture(new Rect(cx - arm, cy - thick / 2f, arm * 2f, thick), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(cx - thick / 2f, cy - arm, thick, arm * 2f), Texture2D.whiteTexture);
                 GUI.color = colour;
-                if (_step == 1)
+                if (_align.WaitingForB)
                 {
-                    var s = _camera.WorldToScreenPoint(_worldA);
+                    var s = _camera.WorldToScreenPoint(_align.WorldA);
                     if (s.z > 0) GUI.Box(new Rect(s.x - 14, Screen.height - s.y - 14, 28, 28), "A");
                 }
             }
+        }
+
+        /// <summary>The map maker's note for the corner to tap now ("" when the map has none).</summary>
+        private string GuideNote()
+        {
+            if (_guide == null) return "";
+            bool b = _align.WaitingForB;
+            _guide.Guide(b, out var note, out _);
+            return string.IsNullOrEmpty(note) ? "" : $"{(b ? "B" : "A")}: {note}";
+        }
+
+        /// <summary>The guide photo of the corner to tap now, under the prompt (left, clear of the crosshair).</summary>
+        private void DrawGuidePhoto(Rect area)
+        {
+            if (_guide == null) return;
+            int i = _align.WaitingForB ? 1 : 0;
+            if (!_guideLoaded[i])
+            {
+                _guideLoaded[i] = true;
+                _guide.Guide(i == 1, out _, out var path);
+                try
+                {
+                    if (path != null)
+                    {
+                        var texture = new Texture2D(2, 2);
+                        if (texture.LoadImage(System.IO.File.ReadAllBytes(path), true)) _guidePhotos[i] = texture;
+                        else Destroy(texture);
+                    }
+                }
+                catch (System.IO.IOException e) { Debug.LogWarning("[FireDrill] guide photo: " + e.Message); }
+            }
+            if (_guidePhotos[i] != null) GUI.DrawTexture(area, _guidePhotos[i], ScaleMode.ScaleToFit);
         }
 
         /// <summary>While choosing B: live A-to-screen-centre distance on the A floor plane vs the registered A–B,
@@ -614,13 +644,12 @@ namespace FireDrill.Platform.Mobile
         private string BaselineHint()
         {
             if (_camera == null) return "";
-            _map.TryGetAnchors(out var a, out var b);
-            float need = Vec2.Distance(a, b);
+            float need = _align.BaselineM;
             var ray = _camera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
-            var ground = new Plane(Vector3.up, _worldA);
+            var ground = new Plane(Vector3.up, _align.WorldA);
             if (!ground.Raycast(ray, out float range)) return $"  (A-B {need:F2} m 필요)";
             var p = ray.GetPoint(range);
-            float now = new Vector2(p.x - _worldA.x, p.z - _worldA.z).magnitude;
+            float now = new Vector2(p.x - _align.WorldA.x, p.z - _align.WorldA.z).magnitude;
             bool ok = Mathf.Abs(now - need) <= _cfg.Alignment.HeightToleranceM;
             return $"\n화면 가운데는 A에서 {now:F2} m · 필요 {need:F2} ± {_cfg.Alignment.HeightToleranceM:F2} m{(ok ? "  → 맞음" : "")}";
         }
@@ -667,6 +696,7 @@ namespace FireDrill.Platform.Mobile
         private void OnDestroy()
         {
             Screen.sleepTimeout = SleepTimeout.SystemSetting;
+            foreach (var photo in _guidePhotos) if (photo != null) Destroy(photo);
             _diag?.Dispose();
         }
     }

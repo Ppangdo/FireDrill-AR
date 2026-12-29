@@ -130,7 +130,14 @@ namespace FireDrill.Core
     public readonly struct FloorMapIssue
     {
         public readonly string Path, Message;
-        public FloorMapIssue(string path, string message) { Path = path; Message = message; }
+        /// <summary>I3 issue code (contracts/README.md), the same one ref_floor_map.py gives.</summary>
+        public readonly string Code;
+        /// <summary>"error" blocks, "warn" only tells.</summary>
+        public readonly string Level;
+        public FloorMapIssue(string path, string message, string code = "schema_invalid", string level = "error")
+        {
+            Path = path; Message = message; Code = code; Level = level;
+        }
         public override string ToString() => $"{Path}: {Message}";
     }
 

@@ -46,13 +46,13 @@
     {"if": {"properties": {"type": {"const": "RUN_START"}}}, "then": {"properties": {"data": {"properties": {
       "floor_map_id": {"type": "string", "pattern": "^fm_"},
       "floor_map_version": {"type": "integer", "minimum": 1},
-      "checkable_edges": {"type": "array", "items": {"type": "string", "pattern": "^e_"}, "description": "doors with a handle button"}
+      "checkable_edges": {"type": "array", "items": {"type": "string", "pattern": "^e_"}, "description": "doors the trainee can check by waiting in front of them (v1.3: every door of the map)"}
     }}}}},
     {"if": {"properties": {"type": {"enum": ["ALARM_PRESSED", "ELEVATOR_CALL", "PICKUP", "USE", "TOWEL_EQUIP", "TOWEL_WET", "HANDLE_CHECK", "EXTINGUISH"]}}},
      "then": {"properties": {"data": {"$ref": "#/$defs/input_source"}}}},
     {"if": {"properties": {"type": {"const": "DOOR_OPEN"}}}, "then": {"properties": {"data": {"properties": {
       "source": {"const": "local"},
-      "checkable": {"type": "boolean", "description": "false = no handle button, not graded (D2). Missing reads as true"}
+      "checkable": {"type": "boolean", "description": "false = not graded (logs before v1.3). Missing reads as true"}
     }}}}},
     {"if": {"properties": {"type": {"const": "ABORT"}}}, "then": {"properties": {"data": {"properties": {
       "by": {"enum": ["trainee", "staff", "system"]},

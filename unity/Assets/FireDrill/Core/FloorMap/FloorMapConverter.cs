@@ -33,7 +33,7 @@ namespace FireDrill.Core
         public static List<FloorMapIssue> Check(FloorMap m)
         {
             var issues = new List<FloorMapIssue>();
-            void Fail(string path, string msg) => issues.Add(new FloorMapIssue(path, msg));
+            void Fail(string path, string msg, string code = "schema_invalid") => issues.Add(new FloorMapIssue(path, msg, code));
             void Id(string path, string v, Regex re)
             {
                 if (string.IsNullOrEmpty(v) || !re.IsMatch(v)) Fail(path, $"\"{v}\" does not match {re}");
@@ -74,24 +74,24 @@ namespace FireDrill.Core
                 else if (FloorMapGeometry.SignedArea(z.Polygon) <= 0) Fail($"{p}.polygon", "must be counter-clockwise seen from above (positive area)");
                 if (z.CeilingH <= 0) Fail($"{p}.ceiling_h", "must be > 0");
             }
-            if (!m.Zones.Any(z => z.Type == ZoneType.Exit)) Fail("$.zones", "needs at least one zone of type exit");
+            if (!m.Zones.Any(z => z.Type == ZoneType.Exit)) Fail("$.zones", "needs at least one zone of type exit", "no_exit");
 
             for (int i = 0; i < m.Edges.Count; i++)
             {
                 var e = m.Edges[i];
                 string p = $"$.edges[{i}]";
                 Id($"{p}.id", e.Id, EdgeId);
-                if (!zones.Contains(e.From)) Fail($"{p}.from", $"unknown zone \"{e.From}\"");
-                if (!zones.Contains(e.To)) Fail($"{p}.to", $"unknown zone \"{e.To}\"");
-                if (e.From == e.To) Fail($"{p}.to", "an edge must join two different zones");
+                if (!zones.Contains(e.From)) Fail($"{p}.from", $"unknown zone \"{e.From}\"", "edge_side_missing");
+                if (!zones.Contains(e.To)) Fail($"{p}.to", $"unknown zone \"{e.To}\"", "edge_side_missing");
+                if (e.From == e.To) Fail($"{p}.to", "an edge must join two different zones", "edge_same_zone");
                 if (e.SideFromHandle != null && e.SideFromHandle != e.From && e.SideFromHandle != e.To)
-                    Fail($"{p}.side_from_handle", $"\"{e.SideFromHandle}\" is not one of the edge's zones");
+                    Fail($"{p}.side_from_handle", $"\"{e.SideFromHandle}\" is not one of the edge's zones", "edge_side_missing");
                 if (e.Width <= 0) Fail($"{p}.jamb_right", "must differ from jamb_left on the floor");
                 if (e.TopY != null && e.TopY <= Math.Max(e.JambLeft.Y, e.JambRight.Y)) Fail($"{p}.top_y", "must be above both jamb points");
                 if (e.Type == EdgeType.Door)
                 {
                     if (e.TopY == null) Fail($"{p}.top_y", "a door needs top_y");
-                    if (e.Handle == null) Fail($"{p}.handle", "a door needs a handle (registered with the door closed)");
+                    if (e.Handle == null) Fail($"{p}.handle", "a door needs a handle (registered with the door closed)", "door_handle_missing");
                     if (e.DoorOpen == null) Fail($"{p}.door_open", "a door needs door_open");
                 }
             }
@@ -132,7 +132,7 @@ namespace FireDrill.Core
         public static List<FloorMapIssue> CheckScenario(FloorMap m, Scenario s)
         {
             var issues = new List<FloorMapIssue>();
-            void Fail(string path, string msg) => issues.Add(new FloorMapIssue(path, msg));
+            void Fail(string path, string msg, string code = "schema_invalid") => issues.Add(new FloorMapIssue(path, msg, code));
             var zones = new HashSet<string>(m.Zones.Select(z => z.Id));
             var edges = new HashSet<string>(m.Edges.Select(e => e.Id));
             var objects = new HashSet<string>(m.Objects.Select(o => o.Id));
@@ -140,11 +140,11 @@ namespace FireDrill.Core
             void Zone(string path, string id) { if (!zones.Contains(id)) Fail(path, $"unknown zone \"{id}\""); }
             void Edge(string path, string id) { if (!edges.Contains(id)) Fail(path, $"unknown edge \"{id}\""); }
 
-            if (s.BuildingId != m.BuildingId) Fail("scenario.building_id", $"\"{s.BuildingId}\" is not the map building \"{m.BuildingId}\"");
+            if (s.BuildingId != m.BuildingId) Fail("scenario.building_id", $"\"{s.BuildingId}\" is not the map building \"{m.BuildingId}\"", "bundle_floor_mismatch");
             if (s.PlayerSpawn != null && FloorMapGeometry.ZoneAt(m, s.PlayerSpawn.Pos.X, s.PlayerSpawn.Pos.Z) == null)
-                Fail("scenario.player_spawn.pos", "is not inside any zone");
+                Fail("scenario.player_spawn.pos", "is not inside any zone", "spawn_outside");
             if (s.RetrySpawn != null && FloorMapGeometry.ZoneAt(m, s.RetrySpawn.Pos.X, s.RetrySpawn.Pos.Z) == null)
-                Fail("scenario.retry_spawn.pos", "is not inside any zone");
+                Fail("scenario.retry_spawn.pos", "is not inside any zone", "spawn_outside");
             string origin = s.Fire?.OriginZone;
             Zone("scenario.fire.origin_zone", origin);
             if (m.Fire.OriginZone != origin) Fail("$.fire.origin_zone", $"\"{m.Fire.OriginZone}\" differs from scenario.fire.origin_zone \"{origin}\"");
@@ -303,7 +303,7 @@ namespace FireDrill.Core
                 foreach (var (side, p) in new[] { ("jamb_left", m.Edges[i].JambLeft), ("jamb_right", m.Edges[i].JambRight) })
                 {
                     float d = DistanceToAnchors(p, m.Anchors.BaselineM);
-                    if (d < minAnchorToDoor) near.Add(new FloorMapIssue($"$.edges[{i}].{side}", $"{d:F2} m from an anchor (< {minAnchorToDoor} m)"));
+                    if (d < minAnchorToDoor) near.Add(new FloorMapIssue($"$.edges[{i}].{side}", $"{d:F2} m from an anchor (< {minAnchorToDoor} m)", "anchor_near_door", "warn"));
                 }
             return near;
         }

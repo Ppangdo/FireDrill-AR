@@ -20,6 +20,9 @@
     "height_tolerance_m": 0.15,
     "require_door_confirm": true
   },
+  "maps": {
+    "keep_versions": 3
+  },
   "tracking": {
     "max_regain_jump_m": 0.5
   },
@@ -31,6 +34,11 @@
     "min_mm": 54.0,
     "max_mm": 72.0,
     "done_hold_s": 1.0
+  },
+  "ar_door": {
+    "open_near_m": 0.4,
+    "close_beyond_m": 0.6,
+    "width_margin_m": 0.15
   },
   "door_crossing": {
     "width_margin_m": 0.15,
