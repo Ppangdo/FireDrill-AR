@@ -38,6 +38,7 @@ docs/        v2/(v2 명세 묶음, 기준), mobile/(폰 AR 명세·현장 기록
 scripts/     build_npc_cache.py (NPC 대사 캐시 생성)
 unity/       Unity 6000.6.8f1 프로젝트. 코드는 Assets/FireDrill/ (Core, Runtime, Platform, UI, Editor, Tests)
 server/      Python FastAPI 서버 (uv로 관리)
+firmware/    IoT 버튼 펌웨어(ESP32-C3)와 설정·시험 도구. 이 PC에서는 컴파일이 안 되고 CI가 빌드한다
 out/         로컬 로그·테스트 결과·스크린샷 (git 제외)
 ```
 
@@ -60,6 +61,7 @@ Unity 경로: `C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe` (�
 | 프로젝트 설정 | `Unity -batchmode -quit -projectPath unity -executeMethod FireDrill.Editor.ProjectSetup.Run` (URP 에셋·Bootstrap 씬 생성) |
 | PC 빌드 | `Unity -batchmode -quit -projectPath unity -executeMethod FireDrill.Editor.Build.Pc` → `unity/Builds/Pc/FireDrill.exe` |
 | 계약·서버 테스트(Python) | `uv run --project server python -m pytest server/tests` |
+| 버튼 도구 시험(Python) | `uv run --project server python -m pytest firmware/button/tools/tests` (펌웨어 빌드와 C++ 시험은 `.github/workflows/firmware.yml`) |
 | 표준 로그 재생성 | `uv run --project server python contracts/tools/gen_golden.py` |
 | 참조 평가기 / 화재 모델 | `uv run --project server python contracts/tools/ref_eval.py` / `ref_fire.py` |
 | NPC 캐시 생성 | `uv run --project server python scripts/build_npc_cache.py` (fake, 기존 항목 유지). 키가 있으면 `--mode claude --overwrite` 후 사람이 검토 |
