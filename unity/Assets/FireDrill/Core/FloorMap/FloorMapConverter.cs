@@ -139,6 +139,11 @@ namespace FireDrill.Core
             var npcs = new HashSet<string>(m.Npcs.Select(n => n.Id));
             void Zone(string path, string id) { if (!zones.Contains(id)) Fail(path, $"unknown zone \"{id}\""); }
             void Edge(string path, string id) { if (!edges.Contains(id)) Fail(path, $"unknown edge \"{id}\""); }
+            void Door(string path, string id)
+            {
+                Edge(path, id);
+                if (m.Edges.Any(e => e.Id == id && e.Type != EdgeType.Door)) Fail(path, $"\"{id}\" is an opening, not a door");
+            }
 
             if (s.BuildingId != m.BuildingId) Fail("scenario.building_id", $"\"{s.BuildingId}\" is not the map building \"{m.BuildingId}\"", "bundle_floor_mismatch");
             if (s.PlayerSpawn != null && FloorMapGeometry.ZoneAt(m, s.PlayerSpawn.Pos.X, s.PlayerSpawn.Pos.Z) == null)
@@ -148,13 +153,14 @@ namespace FireDrill.Core
             string origin = s.Fire?.OriginZone;
             Zone("scenario.fire.origin_zone", origin);
             if (m.Fire.OriginZone != origin) Fail("$.fire.origin_zone", $"\"{m.Fire.OriginZone}\" differs from scenario.fire.origin_zone \"{origin}\"");
-            foreach (var id in s.InitialDoors?.Keys ?? Enumerable.Empty<string>()) Edge($"scenario.initial_doors.{id}", id);
+            foreach (var id in s.InitialDoors?.Keys ?? Enumerable.Empty<string>()) Door($"scenario.initial_doors.{id}", id);
             for (int i = 0; i < (s.BlockedEdges?.Count ?? 0); i++) Edge($"scenario.blocked_edges[{i}]", s.BlockedEdges[i]);
-            for (int i = 0; i < (s.DoorEvents?.Count ?? 0); i++) Edge($"scenario.door_events[{i}].edge", s.DoorEvents[i].Edge);
+            for (int i = 0; i < (s.DoorEvents?.Count ?? 0); i++) Door($"scenario.door_events[{i}].edge", s.DoorEvents[i].Edge);
             for (int i = 0; i < (s.Npcs?.Count ?? 0); i++)
             {
                 var n = s.Npcs[i];
                 if (n.HomeZone != null) Zone($"scenario.npcs[{i}].home_zone", n.HomeZone);
+                if (FloorMapGeometry.ZoneAt(m, n.Spawn.X, n.Spawn.Z) == null) Fail($"scenario.npcs[{i}].spawn", "is not inside any zone", "spawn_outside");
                 if (!npcs.Contains(n.Id)) Fail("$.npcs", $"missing \"{n.Id}\" required by scenario.npcs[{i}]");
             }
             for (int i = 0; i < (s.TuningTargets?.Count ?? 0); i++) Zone($"scenario.tuning_targets[{i}].zone", s.TuningTargets[i].Zone);
