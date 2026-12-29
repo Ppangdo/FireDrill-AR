@@ -33,6 +33,8 @@ namespace FireDrill.Platform.Mobile.Maps
         List<MapList.Item> _onServer = new List<MapList.Item>();
 
         public MapCache Cache { get; }
+        /// <summary>Versions of a map that runs not sent yet were on: never pruned (L4 4.9).</summary>
+        public Func<string, ICollection<int>> InUse { get; set; }
         public IReadOnlyList<MapRow> Rows { get; private set; }
         public bool Busy => _task != null;
         /// <summary>The server answered the last request.</summary>
@@ -79,7 +81,7 @@ namespace FireDrill.Platform.Mobile.Maps
             {
                 var (json, name, photos) = download.Result;
                 if (photos == null) Cache.ReplaceBundle(floorMapId, version, json);
-                else Cache.Store(floorMapId, version, name, json, photos);
+                else Cache.Store(floorMapId, version, name, json, photos, InUse?.Invoke(floorMapId));
                 BuildRows();
                 Message = "";
                 done(true);

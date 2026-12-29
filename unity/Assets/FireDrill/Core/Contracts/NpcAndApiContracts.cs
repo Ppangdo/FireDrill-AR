@@ -49,10 +49,19 @@ namespace FireDrill.Core
     public sealed class HealthResponse { public int SchemaVersion { get; set; } public bool Ok { get; set; } public string Llm { get; set; } public string ServerTime { get; set; } }
 
     public sealed class CreateSessionRequest { public int SchemaVersion { get; set; } = 1; public string BuildingId { get; set; } public string ParticipantCode { get; set; } public string DeviceId { get; set; } }
-    public sealed class CreateSessionResponse { public int SchemaVersion { get; set; } public Guid SessionId { get; set; } }
+    /// <summary>v2 (I12): the phone. device_id must be the token's device.</summary>
+    public sealed class CreateSessionRequestV2 { public int SchemaVersion { get; set; } = 2; public string FloorMapId { get; set; } public int FloorMapVersion { get; set; } public string ParticipantCode { get; set; } public string DeviceId { get; set; } }
+    /// <summary>ParticipantCode: v2 only, the normalized code.</summary>
+    public sealed class CreateSessionResponse { public int SchemaVersion { get; set; } public Guid SessionId { get; set; } public string ParticipantCode { get; set; } }
 
     public sealed class CreateRunRequest { public int SchemaVersion { get; set; } = 1; public string ScenarioId { get; set; } public int Attempt { get; set; } }
     public sealed class CreateRunResponse { public int SchemaVersion { get; set; } public Guid RunId { get; set; } }
+
+    /// <summary>I12 POST /runs/{rid}/cancel: only before RUN_START.</summary>
+    public sealed class CancelRunRequest { public int SchemaVersion { get; set; } = 1; public string Reason { get; set; } }
+
+    /// <summary>409 map_busy (I12): the run that holds the map.</summary>
+    public sealed class MapBusy { public string RunId { get; set; } public string DeviceId { get; set; } public string ParticipantCode { get; set; } public string StartedAt { get; set; } }
 
     public sealed class PostEventsRequest { public int SchemaVersion { get; set; } = 1; public List<LogEvent> Events { get; set; } = new List<LogEvent>(); }
     public sealed class PostEventsResponse { public int SchemaVersion { get; set; } public int Accepted { get; set; } public int LastSeq { get; set; } }
@@ -93,7 +102,7 @@ namespace FireDrill.Core
     }
 
     // WebSocket /ws/device/{device_id}?token=...
-    public sealed class WsStatus { public string Type { get; set; } = "status"; public string RunId { get; set; } public string State { get; set; } public float T { get; set; } public string Zone { get; set; } public float Fed { get; set; } public int Stage { get; set; } }
+    public sealed class WsStatus { public string Type { get; set; } = "status"; public string RunId { get; set; } public string State { get; set; } public float T { get; set; } public string Zone { get; set; } public float Fed { get; set; } public int Stage { get; set; } /* v2 (I12) */ public string Phase { get; set; } }
     public sealed class WsAbort { public string Type { get; set; } = "abort"; public string By { get; set; } }
     public sealed class WsPing { public string Type { get; set; } = "ping"; }
 }

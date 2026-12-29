@@ -13,6 +13,7 @@ namespace FireDrill.Runtime
         public static string LogDir;
         public static string Platform;              // default: app_config.platform
         public static string ServerUrl;             // default: app_config.server_url
+        public static string DeviceId, DeviceToken; // default: app_config (the phone's server.json, set by the start menu)
         public static bool? Offline;                // default: app_config.offline
         public static string ParticipantCode;       // set → start without waiting for the start button
         public static bool DebugOverlay;            // developer overlay visible from the start (F1 toggles it)
@@ -22,7 +23,7 @@ namespace FireDrill.Runtime
 
         public static void Reset()
         {
-            ConfigDir = LogDir = Platform = ServerUrl = ParticipantCode = null;
+            ConfigDir = LogDir = Platform = ServerUrl = DeviceId = DeviceToken = ParticipantCode = null;
             Offline = null;
             DebugOverlay = false;
             Presentation = null;
@@ -103,6 +104,8 @@ namespace FireDrill.Runtime
             }
             var app = Config.App;
             if (BootstrapOptions.ServerUrl != null) app.ServerUrl = BootstrapOptions.ServerUrl;
+            if (BootstrapOptions.DeviceId != null) app.DeviceId = BootstrapOptions.DeviceId;
+            if (BootstrapOptions.DeviceToken != null) app.DeviceToken = BootstrapOptions.DeviceToken;
             if (BootstrapOptions.Offline.HasValue) app.Offline = BootstrapOptions.Offline.Value;
             var rt = Config.Runtime;
 
@@ -227,8 +230,9 @@ namespace FireDrill.Runtime
             LastRunEventCount = Recorder.Events.Count;
             LastEvaluation = result;
             var npcResults = Npcs.FinishRun(outcome);
-            if (result == null) { Server.Flush(); return; }
+            if (result == null) { Server.Outbox?.Close(Flow.RunId, null); Server.Flush(); return; }
             Server.Finish(Flow.RunId, result.Outcome, result);
+            if (Server.Outbox != null) return; // phone app: its own result screen, and the outbox asks for the sentences
             // Server sentences replace the template when they arrive (명세서 8장). No report after an abort.
             if (result.Outcome == Outcome.Aborted) return;
             Report.Start(Flow.RunId, Flow.Attempt, result, Flow.FireT);

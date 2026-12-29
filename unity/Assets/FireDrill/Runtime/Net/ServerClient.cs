@@ -21,9 +21,11 @@ namespace FireDrill.Runtime
         public readonly string RunId, State, Zone;
         public readonly float T, Fed;
         public readonly int Stage;
-        public DeviceStatus(string runId, string state, float t, string zone, float fed, int stage)
+        /// <summary>v2 (I12), phone only: where the wearer is (align, put_on, ... end). Null on the PC.</summary>
+        public readonly string Phase;
+        public DeviceStatus(string runId, string state, float t, string zone, float fed, int stage, string phase = null)
         {
-            RunId = runId; State = state; T = t; Zone = zone; Fed = fed; Stage = stage;
+            RunId = runId; State = state; T = t; Zone = zone; Fed = fed; Stage = stage; Phase = phase;
         }
     }
 
@@ -35,6 +37,8 @@ namespace FireDrill.Runtime
     /// <item>WebSocket: status out, abort and ping in. While online and in a run, silence longer than ws_ping_timeout_s
     /// pauses the run (only when app_config.offline is false).</item>
     /// </list>
+    /// The phone (v2) adds an outbox that survives a restart (<see cref="UseOutbox"/>), sessions on a map version, run
+    /// cancelling, and the other WebSocket messages (<see cref="MessageReceived"/>, <see cref="Post"/>).
     /// All network work runs on tasks; results are applied on the main thread in <see cref="Update"/>.</summary>
     public sealed class ServerClient : IRunIdSource, IDisposable
     {
@@ -48,6 +52,7 @@ namespace FireDrill.Runtime
         private readonly Queue<LogEvent> _queue = new Queue<LogEvent>();
         private readonly HashSet<string> _localRuns = new HashSet<string>();     // runs the server does not know
         private readonly List<(string runId, FinishRunRequest body)> _finishes = new List<(string, FinishRunRequest)>();
+        private readonly List<(string runId, string reason)> _cancels = new List<(string, string)>();
         private bool _inFlight;
         private float _uploadTimer, _probeTimer, _statusTimer;
         private int _retry;
@@ -58,6 +63,8 @@ namespace FireDrill.Runtime
         private bool _wsConnecting;
         private float _wsRetryTimer;
         private DateTime _lastWsMessageUtc = DateTime.UtcNow;
+        private readonly List<(string key, string json)> _wsOut = new List<(string, string)>(); // ClientWebSocket takes one send at a time
+        private bool _wsSending;
 
         public ServerMode Mode { get; private set; }
         public string LastError { get; private set; }
@@ -72,6 +79,15 @@ namespace FireDrill.Runtime
         /// <summary>Main thread: true when the ping watchdog pauses the run, false when messages are back.</summary>
         public event Action<bool> WatchdogChanged;
         public Func<DeviceStatus?> StatusProvider;
+        /// <summary>Main thread: a WebSocket message other than abort and ping (smoke_ready, smoke_state, object_used).</summary>
+        public event Action<JObject> MessageReceived;
+        /// <summary>Main thread: the WebSocket is up (again).</summary>
+        public event Action WsOpened;
+        /// <summary>Main thread: the server's report sentences for a run sent through the outbox.</summary>
+        public event Action<string, ReportResponse> Reported;
+        /// <summary>Phone: runs are kept on disk until the server has them. Null on the PC (memory only).</summary>
+        public RunOutbox Outbox { get; private set; }
+        public void UseOutbox(RunOutbox outbox) => Outbox = outbox;
         private bool _watchdogPaused;
 
         public ServerClient(AppConfig app, RuntimeConfig.NetworkSettings net, float runCreateWaitS)
@@ -115,6 +131,31 @@ namespace FireDrill.Runtime
             });
         }
 
+        /// <summary>v2 (I12): a session for one student on one map version. No retry and no local fallback.</summary>
+        public void CreateSession(CreateSessionRequestV2 body, Action<CreateSessionResponse, ApiFailure> done) =>
+            Ask("sessions", body, done);
+
+        /// <summary>v2 (I12): reserves the map. Fails with <see cref="ApiFailure.Busy"/> when another run holds it.</summary>
+        public void CreateRun(string sessionId, string scenarioId, int attempt, Action<CreateRunResponse, ApiFailure> done) =>
+            Ask($"sessions/{sessionId}/runs", new CreateRunRequest { ScenarioId = scenarioId, Attempt = attempt }, done);
+
+        private void Ask<T>(string path, object body, Action<T, ApiFailure> done) where T : class
+        {
+            if (!Online) { done(null, ApiFailure.NotReached); return; }
+            Send<T>(HttpMethod.Post, path, body, (ok, res, err, status) =>
+            {
+                if (status == 0) GoOffline(err);
+                done(ok ? res : null, ok ? null : ApiFailure.From(status, err?.Substring(Math.Min(err.Length, status.ToString().Length + 1))));
+            });
+        }
+
+        /// <summary>v2 (I12): gives a reserved run back before RUN_START. Sent again until the server answers.</summary>
+        public void CancelRun(string runId, string reason)
+        {
+            _cancels.Add((runId, reason));
+            Flush();
+        }
+
         /// <summary>IRunIdSource: the server's run_id, or a local one (that run is then kept local only).</summary>
         public void CreateRun(int attempt, Action<string> done)
         {
@@ -141,6 +182,7 @@ namespace FireDrill.Runtime
         /// <summary>RunRecorder.Appended subscriber.</summary>
         public void Enqueue(LogEvent e)
         {
+            if (Outbox != null) { Outbox.Append(e); return; }
             if (Mode == ServerMode.Disabled || _localRuns.Contains(e.RunId)) return;
             _queue.Enqueue(e);
         }
@@ -151,8 +193,10 @@ namespace FireDrill.Runtime
         /// <summary>POST /runs/{id}/finish once that run's events are uploaded.</summary>
         public void Finish(string runId, Outcome outcome, EvaluationResult evaluation)
         {
+            var body = new FinishRunRequest { Outcome = outcome, Evaluation = evaluation };
+            if (Outbox != null) { Outbox.Close(runId, body); Flush(); return; }
             if (Mode == ServerMode.Disabled || _localRuns.Contains(runId)) return;
-            _finishes.Add((runId, new FinishRunRequest { Outcome = outcome, Evaluation = evaluation }));
+            _finishes.Add((runId, body));
             Flush();
         }
 
@@ -205,7 +249,9 @@ namespace FireDrill.Runtime
             if (!_inFlight && _retryWait <= 0 && (_uploadTimer >= _net.UploadIntervalS || _retry > 0))
             {
                 _uploadTimer = 0;
-                if (_queue.Count > 0) UploadBatch();
+                if (_cancels.Count > 0) SendCancel();
+                else if (Outbox != null) SendFromOutbox();
+                else if (_queue.Count > 0) UploadBatch();
                 else if (_finishes.Count > 0) SendFinish();
             }
             UpdateWebSocket(dt);
@@ -229,6 +275,68 @@ namespace FireDrill.Runtime
                 else Retry(err);
             });
         }
+
+        private void SendCancel()
+        {
+            var (runId, reason) = _cancels[0];
+            _inFlight = true;
+            Send<OkResponse>(HttpMethod.Post, $"runs/{runId}/cancel", new CancelRunRequest { Reason = reason }, (ok, res, err, status) =>
+            {
+                _inFlight = false;
+                if (!ok && !Final(status)) { Retry(err); return; }
+                if (!ok) Debug.Log($"[FireDrill] cancel not needed any more ({err})"); // already closed by the server
+                _cancels.RemoveAt(0);
+                _retry = 0;
+                Flush();
+            });
+        }
+
+        private void SendFromOutbox()
+        {
+            var next = Outbox.Next(_net.UploadBatchMax);
+            if (next == null) { _retry = 0; return; }
+            var item = next.Value;
+            string run = item.Entry.RunId;
+            _inFlight = true;
+            void Done(bool ok, string err, int status, int lastSeq)
+            {
+                _inFlight = false;
+                if (!ok && !Final(status)) { Retry(err); return; }
+                if (ok) Outbox.Sent(item, lastSeq);
+                else
+                {
+                    LastError = err;
+                    Debug.LogWarning($"[FireDrill] the server refused {item.Kind} of run {run}, kept on the phone: {err}");
+                    Outbox.Reject(item, err);
+                }
+                if (ok && item.Kind == RunOutbox.Kind.Events) Uploaded += item.Batch.Count;
+                _retry = 0;
+                if (Outbox.Backlog) Flush();
+            }
+            switch (item.Kind)
+            {
+                case RunOutbox.Kind.Events:
+                    Send<PostEventsResponse>(HttpMethod.Post, $"runs/{run}/events", new PostEventsRequest { Events = item.Batch },
+                                             (ok, res, err, status) => Done(ok, err, status, res?.LastSeq ?? 0));
+                    break;
+                case RunOutbox.Kind.Finish:
+                    Send<OkResponse>(HttpMethod.Post, $"runs/{run}/finish", item.Entry.Finish, (ok, res, err, status) => Done(ok, err, status, 0));
+                    break;
+                case RunOutbox.Kind.Report:
+                    // Extra sentences only: asked once, a late or missing answer changes nothing about the result.
+                    Send<ReportResponse>(HttpMethod.Post, $"runs/{run}/report", new ReportRequest { Evaluation = item.Entry.Finish.Evaluation },
+                                         (ok, res, err, status) =>
+                    {
+                        if (!ok) Debug.Log("[FireDrill] no report sentences: " + err);
+                        Done(true, null, 200, 0);
+                        if (ok) Reported?.Invoke(run, res);
+                    }, _net.ReportTimeoutS);
+                    break;
+            }
+        }
+
+        /// <summary>Asking again would get the same answer.</summary>
+        private static bool Final(int status) => status >= 400 && status < 500 && status != 408 && status != 429;
 
         private void SendFinish()
         {
@@ -263,6 +371,7 @@ namespace FireDrill.Runtime
             if (Mode == ServerMode.Disabled) return;
             LastError = err;
             Mode = ServerMode.Offline;
+            Flush(); // back online: at once
             _retry = 0;
             _retryWait = 0;
             _probeTimer = 0;
@@ -295,7 +404,8 @@ namespace FireDrill.Runtime
                             ["type"] = "status", ["run_id"] = v.RunId, ["state"] = v.State, ["t"] = Math.Round(v.T, 2),
                             ["zone"] = v.Zone, ["fed"] = Math.Round(v.Fed, 4), ["stage"] = v.Stage,
                         };
-                        _ = SendWs(json.ToString(Newtonsoft.Json.Formatting.None));
+                        if (v.Phase != null) json["phase"] = v.Phase;
+                        Post("status", json.ToString(Newtonsoft.Json.Formatting.None));
                     }
                 }
             }
@@ -330,6 +440,9 @@ namespace FireDrill.Runtime
                     _ws = ws;
                     _wsConnecting = false;
                     _lastWsMessageUtc = DateTime.UtcNow;
+                    _wsOut.Clear();
+                    _wsSending = false;
+                    WsOpened?.Invoke();
                 });
                 _ = ReceiveLoop(ws);
             }
@@ -370,21 +483,52 @@ namespace FireDrill.Runtime
             JObject msg;
             try { msg = JObject.Parse(text); }
             catch { return; }
-            if ((string)msg["type"] != "abort") return;
+            var type = (string)msg["type"];
+            if (type != "abort")
+            {
+                if (type != "ping") MessageReceived?.Invoke(msg);
+                return;
+            }
             var by = (string)msg["by"] == "system" ? AbortBy.System : AbortBy.Staff;
             var reason = (string)msg["reason"] == "network" ? AbortReason.Network : AbortReason.StaffRequest;
             AbortReceived?.Invoke(by, reason);
         }
 
-        private async Task SendWs(string json)
+        /// <summary>Send one WebSocket message now; false (and nothing kept) while the link is down. A message still waiting
+        /// for the socket with the same <paramref name="key"/> is replaced: only the newest state matters. Null: never replaced.</summary>
+        public bool Post(string key, string json)
         {
-            var ws = _ws;
-            if (ws == null || ws.State != WebSocketState.Open) return;
+            if (!WsConnected) return false;
+            if (key != null) _wsOut.RemoveAll(m => m.key == key);
+            _wsOut.Add((key, json));
+            PumpWs();
+            return true;
+        }
+
+        private void PumpWs()
+        {
+            if (_wsSending || !WsConnected || _wsOut.Count == 0) return;
+            var json = _wsOut[0].json;
+            _wsOut.RemoveAt(0);
+            _wsSending = true;
+            _ = SendWs(_ws, json);
+        }
+
+        private async Task SendWs(ClientWebSocket ws, string json)
+        {
+            string error = null;
             try
             {
                 await ws.SendAsync(new ArraySegment<byte>(Encoding.UTF8.GetBytes(json)), WebSocketMessageType.Text, true, _cts.Token);
             }
-            catch (Exception e) { _main.Enqueue(() => LastError = "ws send: " + e.Message); }
+            catch (Exception e) { error = "ws send: " + e.Message; }
+            _main.Enqueue(() =>
+            {
+                if (error != null) LastError = error;
+                if (_ws != ws) return; // a newer connection has its own turn
+                _wsSending = false;
+                PumpWs();
+            });
         }
 
         private void CloseWebSocket()

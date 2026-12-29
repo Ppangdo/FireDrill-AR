@@ -43,6 +43,24 @@ namespace FireDrill.Runtime
         /// <summary>Door leaves drawn in AR (INTERFACES v1.3). Null: closed doors are not drawn.</summary>
         public ArDoorSettings ArDoor { get; set; }
 
+        /// <summary>Smoke values from the server PC (I15).</summary>
+        public SmokeSettings Smoke { get; set; }
+
+        /// <summary>What the phone itself needs before a run (L4 7.1).</summary>
+        public DeviceSettings Device { get; set; }
+
+        public sealed class SmokeSettings
+        {
+            /// <summary>After reserving a run, wait this long for the calculator's smoke_ready (s).</summary>
+            public float ReadyTimeoutS { get; set; }
+        }
+
+        public sealed class DeviceSettings
+        {
+            /// <summary>Below this battery level no training starts (%).</summary>
+            public int MinBatteryPct { get; set; }
+        }
+
         public sealed class ArDoorSettings
         {
             /// <summary>Head this close to the closed leaf (m, across the wall): it swings away, so nobody walks blind.

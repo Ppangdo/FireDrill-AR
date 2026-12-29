@@ -29,7 +29,9 @@ namespace FireDrill.Tests.PlayMode
     {
         public const string Token = "dev-token-change-me";
         public const string Device = "pc-01";
-        private Process _proc;
+        public const string SmokeDevice = "smoke_pc", SmokeToken = "smoke-token";
+        private Process _proc, _smoke;
+        private int _port;
         public string Url { get; private set; }
         public string Log => _log.ToString();
         private readonly System.Text.StringBuilder _log = new System.Text.StringBuilder();
@@ -37,10 +39,11 @@ namespace FireDrill.Tests.PlayMode
         public IEnumerator Start(float timeoutS = 40f)
         {
             Directory.CreateDirectory(Paths.Out);
-            int port = FreePort();
+            bool again = _port != 0; // after Stop: same address, same database
+            int port = again ? _port : _port = FreePort();
             Url = $"http://127.0.0.1:{port}";
             var db = Path.Combine(Paths.Out, $"server_{port}.db").Replace('\\', '/');
-            if (File.Exists(db)) File.Delete(db);
+            if (!again && File.Exists(db)) File.Delete(db);
 
             var venvPython = Path.Combine(Paths.Repo, "server", ".venv", "Scripts", "python.exe");
             var uvicorn = $"-m uvicorn app.main:app --app-dir server --host 127.0.0.1 --port {port} --ws wsproto";
@@ -55,7 +58,7 @@ namespace FireDrill.Tests.PlayMode
             psi.EnvironmentVariables["DATABASE_URL"] = "sqlite:///" + db;
             psi.EnvironmentVariables["LLM_MODE"] = "fake";
             psi.EnvironmentVariables["MAPS_DIR"] = Path.Combine(Paths.Out, $"server_maps_{port}");
-            psi.EnvironmentVariables["DEVICE_TOKENS"] = $"{Device}:{Token},staff:staff-token";
+            psi.EnvironmentVariables["DEVICE_TOKENS"] = $"{Device}:{Token},staff:staff-token,{SmokeDevice}:{SmokeToken}:smoke";
             psi.EnvironmentVariables["ANTHROPIC_API_KEY"] = "";
             _proc = Process.Start(psi);
             _proc.OutputDataReceived += (_, e) => { lock (_log) _log.AppendLine(e.Data); };
@@ -91,6 +94,20 @@ namespace FireDrill.Tests.PlayMode
             }
         }
 
+        /// <summary>scripts/fake_smoke.py: the calculator of I15 with constant values.</summary>
+        public void StartSmoke()
+        {
+            var args = $"scripts/fake_smoke.py --server {Url} --device {SmokeDevice} --token {SmokeToken}";
+            var venvPython = Path.Combine(Paths.Repo, "server", ".venv", "Scripts", "python.exe");
+            _smoke = Process.Start(new ProcessStartInfo(File.Exists(venvPython) ? venvPython : "uv",
+                File.Exists(venvPython) ? args : "run --project server python " + args)
+                { WorkingDirectory = Paths.Repo, UseShellExecute = false, CreateNoWindow = true });
+        }
+
+        public void StopSmoke() { End(_smoke); _smoke = null; }
+        /// <summary>The server is gone; <see cref="Start"/> brings it back with its data.</summary>
+        public void Stop() { End(_proc); _proc = null; }
+
         private static int FreePort()
         {
             var l = new TcpListener(IPAddress.Loopback, 0);
@@ -100,13 +117,15 @@ namespace FireDrill.Tests.PlayMode
             return port;
         }
 
-        public void Dispose()
+        public void Dispose() { StopSmoke(); Stop(); }
+
+        private static void End(Process proc)
         {
-            if (_proc == null || _proc.HasExited) return;
+            if (proc == null || proc.HasExited) return;
             try
             {
                 // uv starts python as a child: end the whole tree.
-                Process.Start(new ProcessStartInfo("taskkill", $"/T /F /PID {_proc.Id}") { CreateNoWindow = true, UseShellExecute = false })?.WaitForExit(5000);
+                Process.Start(new ProcessStartInfo("taskkill", $"/T /F /PID {proc.Id}") { CreateNoWindow = true, UseShellExecute = false })?.WaitForExit(5000);
             }
             catch (Exception e) { Debug.LogWarning("could not stop server: " + e.Message); }
         }

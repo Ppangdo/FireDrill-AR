@@ -82,13 +82,14 @@ namespace FireDrill.Platform.Mobile
             Lifecycle?.ReleasePause(PauseReason.AbortConfirm);
         }
 
-        private void ShowEnd()
+        internal void ShowEnd()
         {
             if (EndShown) return;
             _endAt = Now;
             if (_confirming) { _confirming = false; ReleaseConfirmPause(); }
             if (_calibration != null && _calibration.Active) _calibration.End(false);
             Debug.Log("[FireDrill] mobile end screen");
+            Shell?.OnEnd();
         }
 
         /// <summary>Every frame: a run end (report) or an abort from elsewhere shows the end screen too; the time a
@@ -108,9 +109,10 @@ namespace FireDrill.Platform.Mobile
         private bool TouchLeaves()
         {
             if (EndUnlocked) { LeaveToMenu("touch"); return true; }
-            if (AlignLostUnlocked)
+            if (AlignLostUnlocked && (Shell == null || Shell.AlignLostOpen))
             {
                 StopWearing("alignment lost: out of the case for A/B");
+                Shell?.OnAlignLostLeft();
                 return true;
             }
             return false;
@@ -126,6 +128,14 @@ namespace FireDrill.Platform.Mobile
 
         private void LeaveToMenu(string how)
         {
+            if (Shell != null)
+            {
+                Debug.Log("[FireDrill] mobile end screen left (" + how + ")");
+                StopWearing("end");
+                Shell.OnEndLeft();
+                _endAt = double.NaN;
+                return;
+            }
             MenuRequests++;
             Debug.Log("[FireDrill] mobile end screen → menu (" + how + ")");
             StopWearing("end: back to the menu");
@@ -137,6 +147,7 @@ namespace FireDrill.Platform.Mobile
 
         private string EndPrompt()
         {
+            if (Shell != null) return ShellEndPrompt();
             string head = _boot?.Flow?.State == FlowState.Report ? "훈련이 끝났습니다." : "훈련을 멈췄습니다.";
             return EndUnlocked
                 ? head + "\n케이스를 벗고 화면을 누르거나 볼륨 + 를 누르면 메뉴로 갑니다."
