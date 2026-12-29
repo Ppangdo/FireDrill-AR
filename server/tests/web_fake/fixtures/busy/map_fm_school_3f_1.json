@@ -1,0 +1,402 @@
+{
+  "schema_version": 1,
+  "name": "본관 3층",
+  "files": [],
+  "floor_map": {
+    "schema_version": 1,
+    "version": 1,
+    "building_id": "school",
+    "floor_map_id": "fm_school_3f",
+    "created_at": "2026-12-15T10:00:00+09:00",
+    "device": "roomplan via web-editor",
+    "anchors": {
+      "A": {
+        "note": "교실",
+        "photo": null,
+        "pos": [
+          0,
+          0,
+          0
+        ]
+      },
+      "B": {
+        "note": "출구",
+        "photo": null,
+        "pos": [
+          0,
+          0,
+          14.3178
+        ]
+      },
+      "baseline_m": 14.3178
+    },
+    "zones": [
+      {
+        "id": "z_scan_1",
+        "type": "room",
+        "name": "교실 1",
+        "polygon": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            2.5143,
+            5.4478
+          ],
+          [
+            -2.9334,
+            7.9621
+          ],
+          [
+            -5.4478,
+            2.5143
+          ]
+        ],
+        "ceiling_h": 3,
+        "spawn": [
+          -0.9778,
+          0,
+          2.654
+        ]
+      },
+      {
+        "id": "z_scan_2",
+        "type": "corridor",
+        "name": "복도",
+        "polygon": [
+          [
+            2.5143,
+            5.4478
+          ],
+          [
+            3.7715,
+            8.1716
+          ],
+          [
+            -1.6762,
+            10.686
+          ],
+          [
+            -2.9334,
+            7.9621
+          ]
+        ],
+        "ceiling_h": 3
+      },
+      {
+        "id": "z_scan_3",
+        "type": "exit",
+        "name": "출구",
+        "polygon": [
+          [
+            3.7715,
+            8.1716
+          ],
+          [
+            5.4478,
+            11.8035
+          ],
+          [
+            0.0,
+            14.3178
+          ],
+          [
+            -1.6762,
+            10.686
+          ]
+        ],
+        "ceiling_h": 3
+      }
+    ],
+    "edges": [
+      {
+        "id": "e_scan_1",
+        "from": "z_scan_1",
+        "to": "z_scan_2",
+        "type": "door",
+        "jamb_left": [
+          -1.1175,
+          0,
+          7.124
+        ],
+        "jamb_right": [
+          -0.2095,
+          0,
+          6.7049
+        ],
+        "top_y": 2.1,
+        "handle": [
+          -1.0539,
+          0.95,
+          7.0947
+        ],
+        "side_from_handle": null,
+        "door_open": false
+      },
+      {
+        "id": "e_scan_2",
+        "from": "z_scan_2",
+        "to": "z_scan_3",
+        "type": "opening",
+        "jamb_left": [
+          0.1397,
+          0,
+          9.8479
+        ],
+        "jamb_right": [
+          1.9556,
+          0,
+          9.0098
+        ],
+        "top_y": 2.1,
+        "handle": null,
+        "side_from_handle": null
+      }
+    ],
+    "objects": [
+      {
+        "id": "o_towel_1",
+        "pos": [
+          -1.4667,
+          0.8,
+          3.9811
+        ],
+        "zone": "z_scan_1",
+        "kind": "towel",
+        "movable": true
+      }
+    ],
+    "npcs": [
+      {
+        "id": "npc_minji",
+        "zone": "z_scan_1",
+        "pos": [
+          -0.5587,
+          0,
+          3.562
+        ]
+      }
+    ],
+    "fire": {
+      "origin_zone": "z_scan_1",
+      "pos": [
+        -1.9556,
+        0,
+        5.3081
+      ]
+    },
+    "checks": []
+  },
+  "scenarios": [
+    {
+      "schema_version": 1,
+      "id": "s_demo_fire",
+      "building_id": "school",
+      "player_spawn": {
+        "pos": [
+          -0.9778,
+          0,
+          2.654
+        ],
+        "yaw": 24.7751
+      },
+      "retry_spawn": {
+        "pos": [
+          -0.9778,
+          0,
+          2.654
+        ],
+        "yaw": 24.7751
+      },
+      "fire": {
+        "origin_zone": "z_scan_1",
+        "fire_at_s": 20,
+        "retry_fire_at_s": 10
+      },
+      "initial_doors": {},
+      "door_events": [
+        {
+          "edge": "e_scan_1",
+          "at_s": 38,
+          "action": "burst_open"
+        }
+      ],
+      "blocked_edges": [],
+      "cues": [
+        {
+          "cue": "sound",
+          "at_s": 0
+        },
+        {
+          "cue": "smell",
+          "at_s": 5
+        },
+        {
+          "cue": "alarm",
+          "at_s": 60
+        }
+      ],
+      "npcs": [
+        {
+          "id": "npc_minji",
+          "name": "민지",
+          "persona": "같은 실습실의 후배. 겁이 많아 위급하면 얼어붙는다. 선배 말은 잘 따른다.",
+          "spawn": [
+            -0.5587,
+            0,
+            3.562
+          ],
+          "home_zone": "z_scan_1",
+          "initial_action": "freeze"
+        }
+      ],
+      "timeout_s": 240
+    }
+  ],
+  "zone_graph": {
+    "schema_version": 1,
+    "building_id": "school",
+    "version": 1,
+    "anchors": {
+      "A": [
+        0,
+        0,
+        0
+      ],
+      "B": [
+        0,
+        0,
+        14.3178
+      ]
+    },
+    "zones": [
+      {
+        "id": "z_scan_1",
+        "type": "room",
+        "name": "교실 1",
+        "polygon": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            2.5143,
+            5.4478
+          ],
+          [
+            -2.9334,
+            7.9621
+          ],
+          [
+            -5.4478,
+            2.5143
+          ]
+        ],
+        "ceiling_h": 3,
+        "spawn": [
+          -0.9778,
+          0,
+          2.654
+        ],
+        "objects": [
+          {
+            "id": "o_towel_1",
+            "kind": "towel",
+            "pos": [
+              -1.4667,
+              0.8,
+              3.9811
+            ]
+          }
+        ]
+      },
+      {
+        "id": "z_scan_2",
+        "type": "corridor",
+        "name": "복도",
+        "polygon": [
+          [
+            2.5143,
+            5.4478
+          ],
+          [
+            3.7715,
+            8.1716
+          ],
+          [
+            -1.6762,
+            10.686
+          ],
+          [
+            -2.9334,
+            7.9621
+          ]
+        ],
+        "ceiling_h": 3,
+        "objects": []
+      },
+      {
+        "id": "z_scan_3",
+        "type": "exit",
+        "name": "출구",
+        "polygon": [
+          [
+            3.7715,
+            8.1716
+          ],
+          [
+            5.4478,
+            11.8035
+          ],
+          [
+            0.0,
+            14.3178
+          ],
+          [
+            -1.6762,
+            10.686
+          ]
+        ],
+        "ceiling_h": 3,
+        "objects": []
+      }
+    ],
+    "edges": [
+      {
+        "id": "e_scan_1",
+        "from": "z_scan_1",
+        "to": "z_scan_2",
+        "type": "door",
+        "width": 1.0001,
+        "center": [
+          -0.6635,
+          6.9145
+        ],
+        "wall_axis": "x",
+        "door_open": false,
+        "handle": [
+          -1.0539,
+          0.95,
+          7.0947
+        ],
+        "side_from_handle": null
+      },
+      {
+        "id": "e_scan_2",
+        "from": "z_scan_2",
+        "to": "z_scan_3",
+        "type": "opening",
+        "width": 2.0,
+        "center": [
+          1.0476,
+          9.4289
+        ],
+        "wall_axis": "x",
+        "handle": null,
+        "side_from_handle": null
+      }
+    ]
+  },
+  "buttons": []
+}

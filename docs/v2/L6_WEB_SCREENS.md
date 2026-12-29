@@ -65,7 +65,6 @@ JS는 브라우저 기본 모듈(`<script type="module">`)로 나눈다. 최신 
 | `common.js` | `/static/common.js` | 토큰, `api()`(헤더·시간 제한·오류 변환), 글자 이스케이프, 시각·경과 표시, 설정 읽기 |
 | `labels_ko.js` | `/static/labels_ko.js` | 화면 글자: 결과, 등급, 기물 종류, 구역 종류, 경고, 거절 이유, 근거(evidence) 키의 한국어 |
 | `common.css` | `/static/common.css` | 지금 `staff.html`의 색 변수·어두운 모드를 옮긴 것, 인쇄용 규칙, "크게 보기" |
-| `selftest.html` | `/static/selftest.html` | 순수 함수 자체 시험(8절). 서버를 부르지 않는다 |
 
 - `/static/`의 파일에는 데이터가 없다. 그래서 토큰 없이 내준다(INTERFACES 공통 규칙). 데이터 요청은 모두 토큰을 검사한다.
 - 두 화면은 위쪽 막대에서 서로 연결한다. 연결할 때 토큰을 같이 넘긴다.
@@ -275,7 +274,7 @@ run이 있는 카드에 나오는 것은 다음과 같다.
 - 그리는 것: 구역 다각형(종류별 색, 이름), 문·통로(문틀 `jamb_left`–`jamb_right` 선, 처음에 닫힌 문은 굵게), 기물 점(종류 글자), 불 시작 구역 표시, 출구 구역 표시, `weak_zones` 빗금.
 - 경로: `path`의 `[x, z]`를 선으로 잇는다. 시각에 따라 색이 옅음→짙음으로 바뀐다. 이웃한 두 점의 `t` 차이가 `web.path_gap_s`보다 크면 선을 끊는다(추적이 잠깐 끊긴 곳).
 - 표시: 출발점, 끝점, 대신 누르기 시점(그 `t`에 가장 가까운 경로 점).
-- **다시 보기**: 맵 아래 시간 막대. 끌면 점이 경로를 따라 움직이고 그때의 구역과 `c_head`(evaluation.timeline)가 나온다. [재생]은 `web.replay_speed`배로 돈다. 시간 막대 밑에 `c_head` 그래프를 얇게 그린다.
+- **다시 보기**: 맵 아래 시간 막대. 끌면 점이 경로를 따라 움직이고 그때의 구역과 머리 높이 연기 농도(`evaluation.timeline`의 `c_head`)가 나온다. [재생]은 `web.replay_speed`배로 돈다. 시간 막대 밑에 `c_head` 그래프를 얇게 그린다.
 - 맵 범위는 구역 다각형 전체에 `web.map_margin_m`을 더한 것이다.
 - **맵 버전이 다르면 그림이 틀린다.** 그래서 반드시 run의 `floor_map_version`을 내려받는다. `latest`를 쓰지 않는다.
 
@@ -385,7 +384,7 @@ ack를 기다리는 시간은 `web.*`가 아니라 서버의 `buttons.ack_timeou
 | 바꿀 것 | `server/tests/test_server.py::test_staff_page` | 지금은 HTML 안에 `"/staff/abort/"`가 있는지 본다. 스크립트를 빼면 그 글자가 `staff.js`로 간다. 시험을 "HTML에 `비상 중단`, `staff.js` 참조" + "`/static/staff.js`에 `/staff/abort/`"로 고친다 |
 | 바꿀 것 (L2) | `server/app/factory.py` | `GET /staff/reports`(HTML), `/static` 정적 경로, `GET /staff/ui-config`, `POST /staff/runs/{rid}/close` 추가(I11) |
 | 바꿀 것 (L2) | `server/app/settings.py` | 5.3의 `web_*` 필드 추가 |
-| 새로 | `server/app/static/` `staff.js`, `reports.html`, `reports.js`, `mapview.js`, `common.js`, `common.css`, `labels_ko.js`, `selftest.html` | 3절 표 |
+| 새로 | `server/app/static/` `staff.js`, `reports.html`, `reports.js`, `mapview.js`, `common.js`, `common.css`, `labels_ko.js` | 3절 표 |
 | 새로 | `server/tests/web_fake/` | 8절의 가짜 서버와 응답 파일 |
 | 버릴 것 | `staff.html`의 기기 카드만 있는 화면 구성 | 맵 카드 중심으로 바뀐다. 카드 자체는 B 영역에 남는다 |
 | 버릴 것 | "요원" 용어 | 화면 글자는 "교관"으로 쓴다. `docs/SPEC.md` 9장 표의 `/staff` 설명은 승인 때 같이 고친다 |
@@ -448,7 +447,7 @@ L2가 없어도 L6를 만들고 시험할 수 있어야 한다.
 **자동 시험**
 - `server/tests/test_web_fixtures.py`(pytest): 모든 가짜 응답 파일이 계약 스키마(I10의 `report_list`, `report_detail`, `report_summary`, I11의 `server/app/schemas.py` 모델, `evaluation_result.schema.json`, `map_bundle.schema.json`)를 통과하는지 본다. 그래야 가짜와 진짜가 어긋나지 않는다. CI에서 돈다.
 - 같은 파일: 가짜 서버로 `/staff`, `/staff/reports`, `/static/*.js`가 200인지, 모든 JS·CSS에 `http://`·`https://` 외부 주소가 없는지 본다.
-- `selftest.html`: 순수 함수(경고 계산, 반 묶기, 학번 앞부분, "n초 전", 좌표 변환, 경로 끊기)를 브라우저에서 돌려 PASS/FAIL을 보인다. Node 없이 돈다. AI는 내장 브라우저로 열어 결과 글자를 읽는다.
+- JS 시험(`server/tests/js/staff.test.mjs`, `reports.test.mjs`): 순수 함수(경고 계산, 반 묶기, 학번 앞부분, 좌표 변환, 경로 끊기)를 `node --test`로 돌린다. Node가 있으면 pytest가 함께 돌리고 CI에서도 돈다(12/30, 처음 안의 `selftest.html`을 대신한다).
 
 **눈으로 보는 시험**
 - AI가 가짜 서버를 띄우고 장면마다 화면을 찍어 `out/screenshots/web/<장면>.png`로 남긴다. 사람이 훑어본다.
@@ -476,7 +475,7 @@ L2가 없어도 L6를 만들고 시험할 수 있어야 한다.
 | W12 | 학번에 `<b>x</b>`를 넣은 가짜 응답이 글자 그대로 보인다(이스케이프) |
 | W13 | 외부 주소를 부르지 않는다(인터넷을 끊고 동작). JS에 시간·임계값 숫자가 없다(모두 `web.*`) |
 | W14 | 주소의 `token=`이 열린 뒤 주소 막대에서 사라지고, 새로 고침해도 동작한다 |
-| W15 | `selftest.html`이 모두 PASS. `test_web_fixtures.py`가 통과 |
+| W15 | JS 시험이 모두 통과. `test_web_staff.py`, `test_web_reports.py`가 통과 |
 | W16 | 1280×720과 1920×1080, 어두운 모드, "크게 보기", 인쇄 미리 보기에서 글자가 겹치지 않는다 |
 
 실제 서버와 폰으로 확인 (L2·L3·L4가 생긴 뒤)

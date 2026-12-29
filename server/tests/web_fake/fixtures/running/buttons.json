@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "server_time": "2026-12-15T12:00:00+09:00",
+  "buttons": [
+    {
+      "button_id": "btn_ext",
+      "pairs": [
+        {
+          "floor_map_id": "fm_demo_3f",
+          "target_id": "o_ext_corr_s",
+          "label": "남쪽 소화기",
+          "in_latest_version": false
+        }
+      ],
+      "last_seen_at": "2026-12-15T11:59:59+09:00",
+      "boot": 1,
+      "uptime_s": 400,
+      "battery_pct": 87,
+      "rssi": -54,
+      "fw": "1.0",
+      "last_press": null
+    },
+    {
+      "button_id": "btn_alarm",
+      "pairs": [
+        {
+          "floor_map_id": "fm_demo_3f",
+          "target_id": "o_alarm_corr_m",
+          "label": "복도 경보기",
+          "in_latest_version": true
+        }
+      ],
+      "last_seen_at": "2026-12-15T11:59:59+09:00",
+      "boot": 1,
+      "uptime_s": 400,
+      "battery_pct": 87,
+      "rssi": -54,
+      "fw": "1.0",
+      "last_press": {
+        "press_id": "p_0",
+        "source": "button",
+        "button_id": "btn_alarm",
+        "target_id": "o_alarm_corr_m",
+        "received_at": "2026-12-15T11:59:58+09:00",
+        "routed": true,
+        "reason": null,
+        "ack": {
+          "result": "applied",
+          "reason": null,
+          "t": 63
+        },
+        "ack_received_at": "2026-12-15T11:59:58.200000+09:00",
+        "state": "applied"
+      }
+    },
+    {
+      "button_id": "btn_door",
+      "pairs": [
+        {
+          "floor_map_id": "fm_demo_3f",
+          "target_id": "e_302_door",
+          "label": "실습실 문",
+          "in_latest_version": true
+        }
+      ],
+      "last_seen_at": "2026-12-15T11:59:59+09:00",
+      "boot": 1,
+      "uptime_s": 400,
+      "battery_pct": 87,
+      "rssi": -54,
+      "fw": "1.0",
+      "last_press": null
+    },
+    {
+      "button_id": "btn_free",
+      "pairs": [],
+      "last_seen_at": null,
+      "boot": null,
+      "uptime_s": null,
+      "battery_pct": null,
+      "rssi": null,
+      "fw": null,
+      "last_press": null
+    }
+  ]
+}

@@ -172,6 +172,10 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
     def staff_page():
         return FileResponse(settings.static_dir / "staff.html", media_type="text/html; charset=utf-8")
 
+    @app.get("/staff/reports", dependencies=auth)
+    def reports_page():
+        return FileResponse(settings.static_dir / "reports.html", media_type="text/html; charset=utf-8")
+
     @app.get("/staff/devices", dependencies=auth)
     def staff_devices():
         known = list(settings.tokens.values())

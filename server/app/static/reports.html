@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>화재 대피 훈련 레포트</title>
+  <link rel="stylesheet" href="/static/common.css">
+  <link rel="stylesheet" href="/static/reports.css">
+  <script type="module" src="/static/reports.js"></script>
+</head>
+<body>
+  <svg id="svg-root" hidden aria-hidden="true"></svg>
+  <header>
+    <h1><a href="#/">훈련 레포트</a></h1>
+    <form id="filters" hidden>
+      <label>맵 <select name="floor_map_id"><option value="">전체</option></select></label>
+      <label>시작일 <input type="date" name="from"></label>
+      <label>종료일 <input type="date" name="to"></label>
+      <button>조회</button>
+    </form>
+    <span class="space"></span>
+    <a id="staff">교관 화면</a>
+    <button id="large" disabled>크게 보기</button>
+  </header>
+  <div id="notices" role="alert"></div>
+  <main aria-live="polite">화면 설정을 읽고 있습니다.</main>
+</body>
+</html>
