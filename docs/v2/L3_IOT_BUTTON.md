@@ -346,11 +346,15 @@ uv run --project firmware/button/tools python firmware/button/tools/button_confi
 | `button.setup_timeout_s` | 600 | 설정 모드에서 명령이 없으면 나가는 시간 |
 | `button.battery_low_pct` | 20 | 배터리 부족 표시 |
 | `button.battery_critical_pct` | 5 | 이 아래면 깊은 잠(배터리 보호) |
+| `button.battery_critical_samples` | 5 | 위험 문턱 아래가 1초 간격으로 이만큼 이어져야 잠든다. Wi‑Fi 전송 순간의 전압 강하 한 번으로 훈련 중에 꺼지지 않게 한다 |
+| `button.battery_absent_mv` | 2500 | 이 아래면 배터리가 없는 것(USB만 연결)으로 보고 `battery_pct`를 `null`로 보낸다 |
 | `button.battery_divider` | 2.0 | 분압비 |
 | `button.battery_curve_mv` | [[3300,0],[3600,10],[3700,30],[3800,55],[3900,70],[4000,85],[4150,100]] | 전압 → % 표. 실측 후 고침 |
 | `button.lowbatt_blink_s` | 60 | 배터리 부족일 때 주황 깜박임 간격 |
 | `button.led_brightness_pct` | 60 | LED 밝기(PWM) |
 | `button.rssi_warn_dbm` | -75 | 설치 확인 때 경고 문턱. 설정 도구와 시험 도구가 씀 |
+
+LED 모양의 시간, 작업 스택, 시리얼 값도 같은 파일에 있다(`button.fast_ms`, `button.net_stack` 등). 뜻은 이름과 5.5 표를 따른다.
 
 ### 5.5 LED 표시
 
@@ -433,7 +437,7 @@ firmware/button/
 | 누름 큐 넘침 | 큐 길이 | 가장 새 누름 버림 | 빨강 3번 |
 | 버튼이 끼어 계속 눌림 | `max_hold_ms` 도달 | 한 번만 보내고 뗄 때까지 무시 | 흰색이 계속 켜짐 |
 | 배터리 부족 | `battery_pct` ≤ `battery_low_pct` | 그대로 동작 | 주황. 교관 화면 배터리 |
-| 배터리 위험 | ≤ `battery_critical_pct` | 깊은 잠 | 보라 후 꺼짐 |
+| 배터리 위험 | ≤ `battery_critical_pct`가 `battery_critical_samples`번 이어짐 | 깊은 잠 | 보라 후 꺼짐 |
 | 갑작스런 재부팅(전압 강하) | 리셋 사유 | `boot`가 올라 새 `seq`로 시작. 다음 heartbeat에 리셋 사유 로그 | 교관 화면 "재부팅됨"(heartbeat `boot`) |
 | 깊은 잠에서 깬 첫 누름 | 깨어난 이유 | 접속 후 보냄. `age_ms`가 크게 나감 | 1~3초 늦음. 너무 늦으면 버림 |
 

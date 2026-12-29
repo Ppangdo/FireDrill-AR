@@ -45,3 +45,8 @@ unity/Assets/StreamingAssets.meta
 
 # Unity temp tool cache
 unity/.utmp/
+
+firmware/button/config/site.local.json
+firmware/button/**/defaults_gen.h
+firmware/button/build/
+firmware/button/tools/.venv/

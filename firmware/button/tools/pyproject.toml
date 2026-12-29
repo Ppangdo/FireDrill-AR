@@ -1,0 +1,9 @@
+[project]
+name = "firedrill-button"
+version = "1.0.0"
+requires-python = ">=3.12"
+dependencies = ["pyserial>=3.5", "esptool==4.8.1"]
+
+[dependency-groups]
+dev = ["pytest", "jsonschema", "httpx", "fastapi", "uvicorn", "wsproto",
+       "sqlmodel", "anthropic", "pydantic-settings>=2.16.2", "python-multipart"]
