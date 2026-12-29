@@ -35,6 +35,16 @@ def test_example_log_matches_schema(validator):
     assert [line["seq"] for line in lines] == list(range(1, len(lines) + 1))
 
 
+def test_phone_app_lines(validator):
+    base = {"schema_version": 1, "session": "s", "seq": 1, "t_s": 1.0}
+    phase = {"from": "align", "to": "student"}
+    net = {"ws": False, "server": "offline", "error": "ws closed"}
+    assert not errors(validator, base | {"type": "phase", "data": phase})
+    assert not errors(validator, base | {"type": "net", "data": net})
+    assert errors(validator, base | {"type": "phase", "data": phase | {"student": "2-3-7"}})  # D6
+    assert errors(validator, base | {"type": "phase", "data": {"from": "align", "to": "nowhere"}})
+
+
 def test_line_types_after_hand_removal(validator):
     base = {"schema_version": 1, "session": "s", "seq": 1, "t_s": 1.0}
     # v2 L4: camera hand tracking is gone, so are its diag lines.
