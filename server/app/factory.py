@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlmodel import Session, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import buttons, maps, runs, schemas as api
+from . import buttons, maps, reports, runs, schemas as api, server_check
 from .db import FloorMap, Building, EventRow, ReportRow, Run, init_db, make_engine, utcnow
 from .devices import DeviceHub
 from .llm import LlmBackend, LlmRelay
@@ -62,6 +62,7 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
         log.warning("LLM_MODE=claude but ANTHROPIC_API_KEY is empty: using fallback responses only")
 
     manager = runs.RunManager(engine, settings, clock)
+    manager.checks = server_check.ServerChecks(manager, eval_cfg)
     app = FastAPI(title="FireDrill-AR server", version="2", lifespan=manager.lifespan)
     smoke = manager.smoke
     app.websocket("/ws/smoke/{device_id}")(smoke.websocket)
@@ -95,6 +96,7 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
         raise ApiError(401, "missing or unknown X-Device-Token")
 
     auth = [Depends(device_token)]
+    app.include_router(reports.router(manager, auth, eval_cfg, ApiError))
     app.include_router(maps.router(settings, engine, auth))
 
     signals = buttons.Buttons(manager, hub, ApiError)

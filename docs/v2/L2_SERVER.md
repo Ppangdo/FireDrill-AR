@@ -324,7 +324,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 **재평가 (`server_check`)**
 - FastAPI `BackgroundTasks`로 finish 응답 뒤에 돈다. finish를 저장할 때 `server_check.status`를 `pending`으로 두고, 끝나면 바꾼다. 평가가 없는 run은 `server_check`가 `null`이다.
 1. run의 이벤트를 `seq` 순으로 읽는다.
-2. `seq`가 1부터 빠짐없는지 본다. 빠졌으면 `status: missing_events`, `missing_seq`를 남기고 비교하지 않는다. 빠진 이벤트가 나중에 오면 다시 한다.
+2. `seq`가 1부터 빠짐없는지 본다. 빠졌으면 `status: missing_events`, `missing_seq`를 남기고 비교하지 않는다. `RUN_END`가 아직 없으면 마지막 다음 번호가 빠진 것으로 본다. 적는 번호는 `reports.missing_seq_limit`(10000)개까지다. 빠진 이벤트가 나중에 오면 다시 한다.
 3. 입력을 고른다.
    - v2 run: 그 맵 버전의 `zone_graph`, 묶음의 시나리오, `config_dir/evaluation.json`.
    - v1 run: `ref_eval.default_inputs()`와 같다(Config의 zone_graph, scenario).
@@ -348,7 +348,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 ### 4.6 레포트 조회 (I10)
 
 **목록** (`GET /reports`)
-- 거르기: `participant`, `floor_map_id`, `from`, `to`(run 시작 시각, ISO 8601).
+- 거르기: `participant`, `floor_map_id`, `from`, `to`(run 시작 시각, ISO 8601). `from`·`to`는 양 끝을 포함하고, 시간대가 없으면 UTC로 읽는다.
 - `participant`는 `G-`(학년), `G-C-`(반), `G-C-N`(학생) 세 모양만 받는다. 앞 0은 같이 지운다. 다른 모양은 422다. 끝의 `-`가 없으면 `2-1`이 `2-10`~`2-19`반까지 섞이기 때문이다.
 - `cancelled` run은 넣지 않는다. v1 run(맵 없음)은 `floor_map_id`를 주면 빠진다.
 - 정렬은 최근 시작 순. 나눠 주지 않고 거르기에 맞는 것을 모두 준다. L6가 전체를 반으로 묶기 때문이다(I10).
@@ -579,6 +579,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | `maps.max_scan_bytes` | 50 MB | `/maps/draft` 스캔 파일 크기 상한 |
 | `maps.scenario_template_path` | (L1 파일) | `/maps/authoring-kit`의 템플릿 |
 | `reports.path_max_points` | 2000 | 상세의 경로 점 상한 |
+| `reports.missing_seq_limit` | 10000 | `missing_seq`에 적는 번호 상한 |
 | `latency.samples` | 20 | 영상 지연 측정 횟수. 시험 기준으로만 쓴다(8절) |
 | `contracts_tools_dir` | `<repo>/contracts/tools` | `ref_floor_map.py`, `ref_eval.py`를 불러오는 곳 |
 
