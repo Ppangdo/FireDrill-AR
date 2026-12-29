@@ -392,6 +392,7 @@ cos = dz / L,  sin = dx / L
 | `editor.anchor_level_tol_m` | 편집기 | A·B 바닥 높이 차 허용 (0.03) |
 | `editor.corner_angle_min_deg`, `editor.corner_angle_max_deg` | 편집기 | 짚기 쉬운 모서리 각 (60, 120) |
 | `editor.default_ceiling_h_m` | 변환기, 편집기 | 천장 높이를 모를 때 (2.4, 지금 `defaultCeilingH`) |
+| `editor.default_door_h_m` | 편집기 | 새로 놓은 문의 위 높이 기본값(바닥에서). 2.1. 폰 `runtime.json` `door_top_m`과 같다 |
 | `editor.handle_height_m` | 편집기 | 손잡이 기본 높이 (0.95) |
 | `editor.handle_inset_m` | 편집기 | 문틀에서 손잡이까지 (0.07) |
 | `editor.corridor_split_len_m` | 편집기 | 복도 나누기를 권하는 길이 (8) |

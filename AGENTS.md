@@ -67,6 +67,9 @@ Unity 경로: `C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Unity.exe` (�
 | NPC 캐시 생성 | `uv run --project server python scripts/build_npc_cache.py` (fake, 기존 항목 유지). 키가 있으면 `--mode claude --overwrite` 후 사람이 검토 |
 | 서버 실행 | `uv run --project server python -m uvicorn app.main:app --app-dir server --host 0.0.0.0 --port 8000 --ws wsproto` (설정은 `server/.env`, 예시 `server/.env.example`) |
 | 요원 화면 | 브라우저로 `http://<노트북 IP>:8000/staff?token=<DEVICE_TOKENS의 토큰>` |
+| 맵 편집기 | 브라우저로 `http://<노트북 IP>:8000/maps/editor?token=<토큰>`. `&fake=1`을 붙이면 서버에 저장하지 않는 시험 모드 |
+| 편집기 계산 시험(JS) | `node --test server/tests/js/*.test.mjs` (Node가 있으면 pytest도 함께 돌린다) |
+| 편집기 시험 표본 다시 만들기 | `server/`에서 `uv run python tests/editor_fixture.py` (설정·시나리오·스키마를 고쳤을 때) |
 
 GitHub Actions(`.github/workflows/contracts.yml`)가 PR과 `main`·`v2/main` push마다 표준 로그 재생성 일치 여부와 Python 계약·서버 테스트를 돌린다. Unity 테스트는 라이선스가 필요해서 CI에 없으니 로컬에서 돌린다.
 

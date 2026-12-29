@@ -104,9 +104,13 @@ class Settings(BaseSettings):
     scan: dict = dict(min_confidence="medium", corner_merge_m=0.10, door_merge_m=0.30,
                       door_merge_deg=15, zone_probe_m=0.30, zone_gap_m=0.30, guide_corridor_segment_m=10)
     editor: dict = dict(anchor_level_tol_m=0.03, corner_angle_min_deg=60, corner_angle_max_deg=120,
-                        default_ceiling_h_m=2.4, handle_height_m=0.95, handle_inset_m=0.07,
+                        default_ceiling_h_m=2.4, default_door_h_m=2.1, handle_height_m=0.95, handle_inset_m=0.07,
                         corridor_split_len_m=8, exit_zone_depth_m=1.5, snap_m=0.15, coord_decimals=4, validate_debounce_ms=600,
-                        object_default_y_m={}, object_movable={})
+                        # 확인 전: 수동 도면의 기물 중심 높이와 이동 가능 여부
+                        object_default_y_m=dict(towel=0.8, extinguisher=0.4, phone=0.8, document=0.75,
+                                                bag=0.5, alarm=1.4, faucet=0.9, elevator_button=1.1, window=1.5),
+                        object_movable=dict(towel=True, extinguisher=False, phone=True, document=True,
+                                            bag=True, alarm=False, faucet=False, elevator_button=False, window=False))
 
     @cached_property
     def alignment(self):
