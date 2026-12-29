@@ -1,0 +1,9 @@
+[
+{"type": "smoke_prepare", "run_id": "3f0c2b7e-5d0a-4a52-9a55-0f5f1f6f2a10", "floor_map_id": "fm_demo_3f", "floor_map_version": 1, "scenario_id": "s_demo_fire", "state_interval_s": 0.5, "input_timeout_s": 3.0},
+{"type": "smoke_ready", "run_id": "3f0c2b7e-5d0a-4a52-9a55-0f5f1f6f2a10", "ready": false, "reason": "preparing"},
+{"type": "smoke_ready", "run_id": "3f0c2b7e-5d0a-4a52-9a55-0f5f1f6f2a10", "ready": true, "reason": null},
+{"type": "fire_input", "run_id": "3f0c2b7e-5d0a-4a52-9a55-0f5f1f6f2a10", "fire_t": null, "running": false, "doors": {"e_301_door": false, "e_302_door": false, "e_303_door": false, "e_stair_b": false, "e_stair_a": false}, "extinguished": false},
+{"type": "fire_input", "run_id": "3f0c2b7e-5d0a-4a52-9a55-0f5f1f6f2a10", "fire_t": 12.0, "running": true, "doors": {"e_301_door": false, "e_302_door": false, "e_303_door": false, "e_stair_b": false, "e_stair_a": false}, "extinguished": false},
+{"type": "smoke_state", "run_id": "3f0c2b7e-5d0a-4a52-9a55-0f5f1f6f2a10", "fire_t": 12.0, "zones": {"z_corr_s": {"d": 0.0, "layer_y": 2.6, "temp_c": 20.0}, "z_corr_m": {"d": 0.0, "layer_y": 2.6, "temp_c": 20.0}, "z_corr_n": {"d": 0.0, "layer_y": 2.6, "temp_c": 20.0}, "z_exit_stair_b": {"d": 0.0, "layer_y": 2.6, "temp_c": 20.0}, "z_exit_stair_a": {"d": 0.0, "layer_y": 2.6, "temp_c": 20.0}, "z_elev_lobby": {"d": 0.0, "layer_y": 2.6, "temp_c": 20.0}, "z_room_301": {"d": 0.0, "layer_y": 2.6, "temp_c": 20.0}, "z_lab_302": {"d": 0.0, "layer_y": 2.6, "temp_c": 20.0}, "z_storage_303": {"d": 0.85, "layer_y": 0.68, "temp_c": 230.0}}},
+{"type": "smoke_stop", "run_id": "3f0c2b7e-5d0a-4a52-9a55-0f5f1f6f2a10"}
+]

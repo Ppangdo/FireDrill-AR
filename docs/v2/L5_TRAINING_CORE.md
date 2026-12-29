@@ -1,6 +1,6 @@
 # L5 훈련 핵심 명세
 
-L5는 훈련 엔진(화재·연기·NPC·흐름), 이벤트 기록, 평가기다. 코드는 `unity/Assets/FireDrill/Core/`와 `Runtime/`에 있다. 다른 계층과는 [INTERFACES.md](INTERFACES.md)(확정안 v1)의 I7·I8·I9·I13·I14로만 맞닿는다. 결정 D1~D8은 [README.md](README.md)를 따른다. 이 문서와 INTERFACES.md가 다르면 INTERFACES.md가 맞다.
+L5는 훈련 엔진(화재·연기·NPC·흐름), 이벤트 기록, 평가기다. 코드는 `unity/Assets/FireDrill/Core/`와 `Runtime/`에 있다. 다른 계층과는 [INTERFACES.md](INTERFACES.md)(확정안 v1)의 I7·I8·I9·I13·I14·I15로만 맞닿는다. 결정 D1~D9는 [README.md](README.md)를 따른다. 이 문서와 INTERFACES.md가 다르면 INTERFACES.md가 맞다.
 
 **사람 승인 전이다.** 평가 규칙 변경(D2)은 승인됐다. 표준 로그(golden) 기대값은 10절의 승인 요청(INTERFACES 미결정 X3)이 따로 통과해야 한다.
 
@@ -16,6 +16,7 @@ L5는 훈련 엔진(화재·연기·NPC·흐름), 이벤트 기록, 평가기다
 - **출처 기록**: 의도의 출처(`Local`/`Button`/`Staff`)를 이벤트 `data.source`에 남긴다. 버튼·대신 누르기면 `press_id`, 그리고 머리와 대상 사이 거리 `dist_m`도 남긴다.
 - **문 통과 판정**: 실제 문에는 센서가 없다. 머리가 닫힌 문의 문틀을 지나가면 DOOR_OPEN을 남긴다. 닫힌 문 앞에서 기다리면 HANDLE_CHECK를 남긴다(INTERFACES v1.3). 모든 문을 평가한다.
 - **흐름**: RUN_START → PreFire → Fire → RUN_END. 화재, 단서, NPC를 돌린다.
+- **연기 계산기(I15)**: 서버 PC에서 도는 따로 된 Unity 프로그램. 구역마다 연기 짙기·층 높이·온도를 계산해 서버로 보낸다. 폰 안의 엔진은 연기를 계산하지 않고 받은 값을 쓴다.
 - **중단**: ABORT에 `by`와 `reason`을 남긴다. 추적 상실과 서버 연결 상실이 설정 시간을 넘으면 스스로 중단한다(D7).
 - **평가(I9)**: 이벤트 로그만으로 평가 결과를 만든다. D2의 버튼 전환을 반영한다.
 - **손 코드 정리**: L5 쪽의 손 인식 코드와 손 광선 인터페이스(`IAimSource`)를 뺀다.
@@ -46,6 +47,8 @@ L5는 훈련 엔진(화재·연기·NPC·흐름), 이벤트 기록, 평가기다
 | I14 훈련 수명 | L4 ↔ L5 | `ITrainingLifecycle`을 구현한다(4.1). `IntentHandled`, `RunEnded`를 낸다 |
 | I8 이벤트 로그 | L5 → L4 → L2 | `RunRecorder`가 `IEventLog`에 남기고 `Appended`로 내보낸다 |
 | I9 평가 결과 | L5 → L4 → L2 | RUN_END 뒤 `Evaluator.Evaluate`가 만들어 `RunEnded`에 싣는다. 형식은 그대로다 |
+| I15 연기 값 (폰) | L4 ↔ L5 | `RunContext.Smoke`의 값으로 `IFireEngine`을 만들고, 문·시각이 바뀌면 `FireInput`을 보낸다(4.11) |
+| I15 연기 값 (계산기) | L2 ↔ 연기 계산기 | `smoke_prepare`를 받아 맵을 준비하고 `smoke_state`를 보낸다(4.12) |
 
 ---
 
@@ -65,7 +68,9 @@ L5는 훈련 엔진(화재·연기·NPC·흐름), 이벤트 기록, 평가기다
 | `DoorCrossingDetector` | `Core/Spatial/DoorCrossing.cs` | 머리 위치 표본으로 문틀 통과를 찾는다. 위치 점프는 세지 않는다 | 있음. 그대로 |
 | `ItemInteractions` | `Runtime/Interact/ItemInteractions.cs` | 줍기·사용·수건·분사, `Inventory` 소유 | 있음. 출처 규칙, 수건 규칙, 분사 조건, 결과 반환 |
 | `Inventory` | `Runtime/Items/Inventory.cs` | 손 1칸 + 가방 칸, 수건 상태. I14 `HeldKinds`·`TowelEquipped`의 원본 | 있음. 수건 "켜기만" 메서드 추가 |
-| `FireDirector`, `FireEngine`, `Exposure` | `Runtime/Fire/`, `Core/Fire/` | 화재·연기·FED | 있음. 처음 상태로 돌리기만 확인 |
+| `FireDirector`, `FireEngine`, `Exposure` | `Runtime/Fire/`, `Core/Fire/` | 화재·연기·FED | 있음. `FireEngine`은 PC 데모와 서버 없는 시험에서만 쓴다 |
+| `ReceivedFireEngine` (새로) | `Runtime/Fire/` | `IFireEngine` 구현. 짙기·층 높이·온도는 `ISmokeSource`에서 받고, 단계·소화·문 상태는 스스로 든다 | 새로 (4.11) |
+| 연기 계산기 | `tools/smoke-lab` | 서버 PC에서 도는 연기 계산 | 시험판 있음(`v2/d-smoke`). 서버 연결은 새로 (4.12) |
 | `NpcDirector`, `NpcAgent`, `NpcBrain` | `Runtime/Npc/` | NPC 행동, 대화 → NPC_INTERACT | 있음. 처음 상태로 돌리기만 확인 |
 | `EventLog` | `Core/Log/EventLog.cs` | seq 1부터, `Appended` | 있음. 그대로 |
 | `Evaluator` | `Core/Evaluation/Evaluator.cs` | 로그 → 평가 결과(순수 함수) | 있음. door_check만 바꾼다(4.10) |
@@ -260,6 +265,7 @@ INTERFACES I8의 규칙이다(L5 U5 권고 채택).
 
 - 연결 상태는 L4가 I14 `NetworkConnected`로 넣어 준다. L5는 `ServerClient.WatchdogChanged`를 직접 듣지 않고, 이 값으로 `GameFlow`를 일시정지하지도 않는다. `PauseReason.ServerDisconnected`는 폰에서 쓰지 않는다.
 - `offline: true`(PC 서버 없이 실행)면 이 감시를 끈다(지금 규칙과 같다).
+- 발화 뒤 훈련이 흐르는데 연기 값(`ISmokeSource.Received`)이 `network.lost_abort_s`를 넘게 오지 않아도 같은 이유로 중단한다(I15). 일시정지 중에는 재지 않는다. 그 전까지는 마지막 값으로 계속한다.
 
 ### 4.8 시나리오와 맵을 받는 방식
 
@@ -276,7 +282,7 @@ INTERFACES I8의 규칙이다(L5 U5 권고 채택).
 | `map_invalid` | `ctx.checkable_edges`가 모두 그래프의 문(`type: door`)이다 |
 
 - 검사 규칙의 원본은 L2의 `check_scenario`다. L5는 엔진이 돌 수 있는지만 본다.
-- `Begin()`은 `Prepare`가 끝났고 Ready가 true일 때만 시작한다. 아니면 `LifecycleResult`의 `not_prepared` 또는 `not_ready`를 돌려준다.
+- `Begin()`은 `Prepare`가 끝났고 Ready가 true일 때만 시작한다. 아니면 `LifecycleResult`의 `not_prepared` 또는 `not_ready`를 돌려준다. `RunContext.Smoke`가 있는데 `Ready`가 false면 `smoke_not_ready`다.
 
 ### 4.9 이벤트 발생 조건 (v2에서 바뀌는 것만)
 
@@ -307,6 +313,32 @@ INTERFACES I8의 규칙이다(L5 U5 권고 채택).
 
 - 평가는 `source`를 보지 않는다. 대신 누르기도 학생이 한 것으로 센다.
 - `door_check.check_window_s` 값은 바꾸지 않는다(10.2 U3).
+
+### 4.11 폰의 화재 엔진 (I15)
+
+`RunContext.Smoke`가 있으면 `ReceivedFireEngine`을, 없으면 지금의 `FireEngine`을 쓴다. 둘 다 `IFireEngine`이라 `FireDirector`, `PlayerExposure`, `SmokeRenderer`, NPC는 바뀌지 않는다.
+
+| `IFireEngine` | `ReceivedFireEngine`이 하는 일 |
+| --- | --- |
+| `Get(zone)` | `ISmokeSource.TryGet`의 마지막 값. 발화 전이나 아직 값이 없으면 연기 없음(짙기 0, 층 = 천장, `temp.base_c`) |
+| `Phase`, `Extinguish` | 지금 규칙 그대로(`phases_s`, `extinguish_needed_s`, `extinguish_range_m`). 발화부터 잰 시각은 폰의 것 |
+| `SetDoor`, `IsDoorOpen` | 문 상태를 스스로 든다. 시작값은 맵과 시나리오 `initial_doors` |
+| `IsDoorHot`, `HeadConcentration` | 받은 값에 지금 식 그대로(`hot_door_temp_c`, `below_layer_factor`) |
+| `Tick` | 연기를 계산하지 않는다. 시각만 올린다 |
+
+- **`FireInput`을 보내는 때**: 발화, 문이 바뀜(통과, 시나리오 `door_events`), 일시정지와 풀림, 소화가 일어나면 바로. 그 밖에는 `smoke.input_interval_s`마다. RUN_START부터 RUN_END까지 보낸다.
+- 시나리오의 `door_events`는 폰이 처리한다. 계산기는 `doors`만 보므로 두 번 처리되지 않는다.
+- FED는 지금처럼 0.1초마다 마지막 값으로 쌓는다. 값이 0.5초마다 와도 식은 같다.
+
+### 4.12 연기 계산기 (서버 PC, I15)
+
+- 서버에 `/ws/smoke/{device_id}`로 붙어 있다가 `smoke_prepare`가 오면 I4로 맵 묶음을 받는다. 묶음의 `zone_graph`, `floor_map.fire`, 시나리오의 `blocked_edges`를 쓴다. 준비가 끝나면 `smoke_ready`를 보낸다.
+- 문의 처음 상태는 맵이 아니라 첫 `fire_input`의 `doors`를 따른다.
+- `fire_input`의 `fire_t`를 따라 계산하고, `state_interval_s`마다 모든 구역의 `d`, `layer_y`, `temp_c`를 보낸다. 시각 맞추기와 끊겼을 때의 규칙은 I15에 있다.
+- 한 번에 run 하나만 계산한다. 다른 run의 `smoke_prepare`가 오면 `busy`로 답한다. 같은 run의 것이 다시 오면 처음부터 다시 계산한다.
+- `layer_y`는 0.3 m(`min_layer_y`)보다 낮게 보내지 않는다. 폰이 0을 "연기 없음"으로 읽는 곳이 있다.
+- 계산기 창이 서버 PC에서 건물과 연기를 보여 준다. 웹 교관 화면(L6)에는 연기를 그리지 않는다.
+- 끊기면 스스로 다시 붙는다. 화면에 서버 연결과 지금 계산 중인 run을 보인다.
 
 ---
 
@@ -358,6 +390,7 @@ INTERFACES I8의 규칙이다(L5 U5 권고 채택).
 | `pc.interact_range_m`, `pc.handle_range_m`, `pc.handle_hold_s`, `pc.pickup_s` | `Config/runtime.json` | Local 의도의 거리·누르기·대기 | 있음. 버튼에는 쓰지 않는다 |
 | `scene.objects.<kind>.essential` | `Config/runtime.json` | 소지품이 필수인가 | 있음 |
 | `flow.sample_interval_s`, `flow.ending_s`, `flow.tick_s` | `Config/runtime.json` | 표본, 결말, 화재 틱 | 있음 |
+| `smoke.input_interval_s` | `Config/runtime.json` | 바뀐 것이 없어도 `fire_input`을 다시 보내는 간격 | 새로 (v1.4) |
 
 `runtime.json`에 키를 더하면 `contracts/schemas/runtime.schema.json`과 `Core/Contracts/RuntimeConfig.cs`도 같은 커밋에서 고친다.
 
@@ -369,7 +402,7 @@ INTERFACES I8의 규칙이다(L5 U5 권고 채택).
 
 | 경로 | 내용 |
 | --- | --- |
-| `Core/Fire/FireEngine.cs`, `Exposure.cs`, `Runtime/Fire/*` | 화재·연기·FED |
+| `Core/Fire/FireEngine.cs`, `Exposure.cs`, `Runtime/Fire/*` | 화재·연기·FED. `FireEngine`은 PC 데모와 서버 없는 시험용으로 남긴다 |
 | `Core/Log/EventLog.cs`, `Runtime/Recording/RunRecorder.cs` | 로그, ZONE_ENTER·POSTURE·SAMPLE, 반올림 규칙 |
 | `Core/Spatial/ZoneGraph.cs`, `DoorCrossing.cs`, `WalkMeter.cs` | 구역 그래프, 문틀 통과, 걸음 측정 |
 | `Core/FloorMap/FloorMapConverter.cs`, `TwoPointAlignment.cs`, `FloorMapContracts.cs`, `FloorMapLabels.cs` | 맵 변환(I4 비교에도 씀) |
@@ -433,7 +466,9 @@ L5 범위만 적는다. L4 범위는 L4 명세서가 정한다. 두 명세의 PR
 | 의도가 반영되지 않음 | 이벤트를 남기지 않는다 | `IntentHandled(applied: false, reason)`, 4.3 이유 표 |
 | 같은 `press_id`·같은 의도 두 번 | 두 번째는 무시 | `duplicate` |
 | `Prepare`의 확인 실패 | 상태를 바꾸지 않는다 | `LifecycleResult.Reason`(4.8 표) |
-| `Begin`인데 준비 안 됨·Ready false | run을 시작하지 않는다 | `LifecycleResult.Reason`: `not_prepared`, `not_ready` |
+| `Begin`인데 준비 안 됨·Ready false | run을 시작하지 않는다 | `LifecycleResult.Reason`: `not_prepared`, `not_ready`, `smoke_not_ready` |
+| 연기 값이 늦음 | 마지막 값으로 계속 | — |
+| 연기 값이 오래 안 옴 | 중단 | ABORT(system, network) |
 | 추적 상실 길어짐 | 중단 | ABORT(system, tracking_lost) |
 | 서버 연결 상실 길어짐 | 중단 | ABORT(system, network) |
 | run 중 앱이 죽음 | 로그 파일에 RUN_END가 없다 | 평가기는 `aborted`로 읽는다(지금 규칙). 서버는 `runs.stale_s` 뒤 `closed(stale)` |
@@ -507,6 +542,8 @@ L5는 L4 없이 시험한다. 폰·버튼·서버가 없어도 된다.
 | 12 | `button_play`가 escaped, MVP 8항목 good | PlayMode |
 | 13 | `FireDrill.Core`가 UnityEngine을 참조하지 않는다. `Core/Hands`가 없다 | 컴파일(`noEngineReferences`) |
 | 14 | 새 수치가 코드에 없다(5.4 키로만) | 코드 검토 |
+| 15 | 가짜 `ISmokeSource`가 준 값이 그대로 `zone_d`·`layer_y`·FED에 쓰이고, 문을 지나면 `FireInput.doors`가 바로 바뀐다. 값이 `network.lost_abort_s`를 넘게 없으면 ABORT(system, network) | EditMode (새 시험) |
+| 16 | 계산기가 실제 서버에 붙어 맵을 받고, 가짜 폰의 `fire_input`대로 멈추고 이어 가고 따라잡는다 | 서버 + `scripts/fake_phone.py` |
 
 ---
 
@@ -556,3 +593,5 @@ L5는 L4 없이 시험한다. 폰·버튼·서버가 없어도 된다.
 > 12/12: INTERFACES의 미결정 X1~X5는 "결정 X1~X5"로 모두 정해졌다. 이 문서에서 X1~X5를 미결정으로 적은 곳은 그 표를 따른다.
 
 > 12/17: INTERFACES **v1.2**에 맞춰 본문을 고쳤다. 무엇이 바뀌었는지는 INTERFACES "v1.2에서 정한 것"에 있다.
+
+> 12/29: INTERFACES **v1.4**(I15 연기 값)에 맞춰 4.7, 4.8, 4.11, 4.12와 관련 표를 고쳤다. 아직 정하지 않은 짙기 기준·불 세기·출구 연기는 INTERFACES v1.4의 S1~S4에 있다.

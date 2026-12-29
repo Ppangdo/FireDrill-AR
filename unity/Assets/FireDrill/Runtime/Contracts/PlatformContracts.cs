@@ -106,6 +106,43 @@ namespace FireDrill.Runtime
 
     // ── I14 training lifecycle (v2, L4 <-> L5). Declarations only: L5 implements, L4 calls. ──
 
+    // ── I15 smoke values (v1.4). The smoke calculator on the server PC computes; the phone only receives. ──
+
+    /// <summary>What the calculator needs from the engine (I15 fire_input). Always the whole state, never a change.</summary>
+    public sealed class FireInput
+    {
+        /// <summary>Seconds since ignition without pauses; null before it.</summary>
+        public float? FireT { get; }
+        /// <summary>False before ignition and while the run is paused.</summary>
+        public bool Running { get; }
+        /// <summary>Every door of the map: open in the engine?</summary>
+        public IReadOnlyDictionary<string, bool> Doors { get; }
+        public bool Extinguished { get; }
+
+        public FireInput(float? fireT, bool running, IReadOnlyDictionary<string, bool> doors, bool extinguished)
+        {
+            FireT = fireT; Running = running; Doors = doors ?? throw new ArgumentNullException(nameof(doors)); Extinguished = extinguished;
+        }
+    }
+
+    /// <summary>Smoke values from the server for one run (I15). L4 implements, L5 builds its IFireEngine on it.
+    /// When values stop coming the last ones stay; the phone never computes smoke itself.</summary>
+    public interface ISmokeSource
+    {
+        /// <summary>The last smoke_ready said the calculator can serve this run.</summary>
+        bool Ready { get; }
+        /// <summary>no_calculator, preparing, busy or map_failed; null when Ready or nothing came yet.</summary>
+        string NotReadyReason { get; }
+        /// <summary>fire_t of the last smoke_state; null before the first.</summary>
+        float? FireT { get; }
+        /// <summary>Last value of a zone; false before the first smoke_state or for an unknown zone.</summary>
+        bool TryGet(string zoneId, out ZoneState state);
+        /// <summary>A new smoke_state came in (main thread).</summary>
+        event Action Received;
+        /// <summary>Sent at once, never queued: while offline only the last one counts.</summary>
+        void Send(FireInput input);
+    }
+
     /// <summary>One run handed from L4 to L5. run_id is the one L4 got from the server (I12).</summary>
     public sealed class RunContext
     {
@@ -116,19 +153,22 @@ namespace FireDrill.Runtime
         public string ScenarioId { get; }
         /// <summary>Doors the trainee can check by waiting in front of them: every door of the map (I14, v1.3).</summary>
         public IReadOnlyList<string> CheckableEdges { get; }
+        /// <summary>Smoke values from the server (I15). Null: PC demo and tests without a server, FireEngine computes.</summary>
+        public ISmokeSource Smoke { get; }
 
         public RunContext(string runId, int attempt, string floorMapId, int floorMapVersion, string scenarioId,
-                          IReadOnlyList<string> checkableEdges)
+                          IReadOnlyList<string> checkableEdges, ISmokeSource smoke = null)
         {
             RunId = runId; Attempt = attempt; FloorMapId = floorMapId; FloorMapVersion = floorMapVersion;
-            ScenarioId = scenarioId; CheckableEdges = checkableEdges ?? Array.Empty<string>();
+            ScenarioId = scenarioId; CheckableEdges = checkableEdges ?? Array.Empty<string>(); Smoke = smoke;
         }
     }
 
     /// <summary>Result of Prepare/Begin. Failures are returned, never thrown. Reason when not Ok:
     /// wrong_state (not in Calibration), scenario_missing (ctx scenario is not the bundle's),
     /// map_invalid (an id not in the graph, or a checkable edge that is not a door),
-    /// not_prepared (Begin without Prepare), not_ready (Begin while ISpaceProvider.Ready is false).</summary>
+    /// not_prepared (Begin without Prepare), not_ready (Begin while ISpaceProvider.Ready is false),
+    /// smoke_not_ready (Begin while RunContext.Smoke is set and not Ready, I15).</summary>
     public readonly struct LifecycleResult
     {
         public readonly bool Ok;

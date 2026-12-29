@@ -1,6 +1,6 @@
 # 1인 체제 작업 분담 (사람 1명 + Claude + Codex)
 
-> 12/22 작성, 승인 전 초안. Claude와 Codex가 두 차례 상의해 합의한 안이다. 승인하면 `TEAM.md`의 4인 분배(A·B·C·D)를 대신한다. 경계(I1~I14)와 계층 명세의 내용은 바꾸지 않는다.
+> 12/22 작성, 승인 전 초안. Claude와 Codex가 두 차례 상의해 합의한 안이다. 승인하면 `TEAM.md`의 4인 분배(A·B·C·D)를 대신한다. 경계(I1~I15)와 계층 명세의 내용은 바꾸지 않는다.
 
 ## 1. 누가 무엇을
 
@@ -38,7 +38,8 @@
 | 08 | 세션·run·맵 잠금(I8·I9·I12) | Codex | `v2/a-runs` | `S/runs.py`, `db.py` | 06 | 동시 시작·취소·재전송, 기존 시험 통과 |
 | 09 | 폰 맵 목록·캐시·정렬(I4·I13) | Claude | `v2/c-maps` | `U/Runtime/Net/`, `U/Platform/Mobile/` | 02, 06 | 실제 서버에서 받아 정렬 |
 | 10 | 버튼 짝·중계·ack·교관 API(I5·I6·I11) | Codex | `v2/a-buttons` | `S/buttons.py`, `devices.py` | 08 | 가짜 버튼·폰으로 중복·연타·ack 시험 |
-| 11 | 앱 셸·학생 번호·세션·결과 전송 | Claude | `v2/c-session` | `U/Platform/Mobile/`, `ServerClient.cs` | 05, 08, 09 | 연속 2회 훈련, 재전송 |
+| 10s | 연기 값 중계(I15, 12/29 추가) | Codex | `v2/a-smoke` | `S/smoke.py`, `devices.py`, `scripts/fake_smoke.py` | 10 | 가짜 계산기·폰으로 넘기기·재연결, 버튼 지연 그대로 |
+| 11 | 앱 셸·학생 번호·세션·결과 전송, 연기 값 받기(I15) | Claude | `v2/c-session` | `U/Platform/Mobile/`, `ServerClient.cs` | 05, 08, 09, 10s | 연속 2회 훈련, 재전송, 가짜 계산기의 값이 엔진 경계까지 옴 |
 | 12 | 버튼 펌웨어·버튼 흉내(I5) | Codex | `v2/a-firmware` | `firmware/button/` | - | 빌드, 재시도·재부팅 시험 |
 | 13 | 폰 버튼 수신 → 의도 → ack | Claude | `v2/c-buttons` | `U/Platform/Mobile/`, `U/Runtime/Net/` | 07, 10, 11 | 수건 의도 2개에 ack 1번, 실제 서버 PlayMode |
 | 14 | 맵 편집기(손으로 그리기, 다시 열기) | Codex | `v2/b-editor2` | `S/static/map_editor/`, `S/mapdraft/to_building.py` | 03, 06 | 빈 맵 → 저장, JS·Python 좌표 일치 |
@@ -55,7 +56,7 @@
 | --- | --- | --- | --- |
 | 0 준비 | 02 | 03 → 04 | 승인할 표준 로그 3종 |
 | 1 기반 | 05 → 07 | 06 → 08 | PC 자동 훈련 결과, 서버에 저장된 맵 |
-| 2 폰과 서버 | 09 → 11 | 10 → 12 | 폰이 맵을 받아 정렬하고, 버튼 신호가 서버에 남는다 |
+| 2 폰과 서버 | 09 → 11 | 10 → 10s → 12 | 폰이 맵을 받아 정렬하고, 버튼 신호가 서버에 남는다 |
 | 3 첫 완주 | 13 | 14 → 15 | 손으로 그린 맵에서 버튼을 눌러 훈련하고 결과가 나온다 |
 | 4 시연 화면 | 실기 결함 수정 | 16 | 착용 보행부터 웹 레포트까지. **시연 가능한 상태** |
 | 5 최종 | 통합 확인 | 17 | 실제 스캔으로 시작해 레포트까지 |

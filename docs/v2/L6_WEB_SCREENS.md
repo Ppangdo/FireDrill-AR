@@ -1,6 +1,6 @@
 # L6 웹 화면 — 계층 명세서 (초안)
 
-> **상태: 초안 (2026-12-11), INTERFACES 확정안 v1에 맞춤, 사람 승인 전.** [README.md](README.md)의 결정 D1~D8과 [INTERFACES.md](INTERFACES.md) 확정안 v1을 따른다. 둘이 다르면 INTERFACES.md가 맞다. 승인 전까지 저장소의 단일 기준은 `docs/SPEC.md`다.
+> **상태: 초안 (2026-12-11), INTERFACES 확정안 v1에 맞춤, 사람 승인 전.** [README.md](README.md)의 결정 D1~D9와 [INTERFACES.md](INTERFACES.md) 확정안 v1을 따른다. 둘이 다르면 INTERFACES.md가 맞다. 승인 전까지 저장소의 단일 기준은 `docs/SPEC.md`다.
 > 흐름은 [../mobile/FLOW.md](../mobile/FLOW.md) 3a(버튼 설치), 6a(훈련 중 조작), 7(훈련 끝), 10(레포트 확인)을 따른다.
 
 ## 1. 목적과 범위

@@ -10,7 +10,7 @@ AR 화재 대피 훈련 플랫폼(캡스톤, 팀 우리는한다스). 코드는 
 - 기준 문서는 `docs/v2/`다. 우선순위: **저장소의 계약 코드** > `docs/v2/INTERFACES.md` > 계층 명세서 `L1~L6` > `docs/mobile/`, `docs/SPEC.md`(v1).
   - `docs/v2/` 문서 머리의 "사람 승인 전 초안"은 팀 승인 절차가 남았다는 뜻이다. v2 작업에서는 그래도 `docs/v2/`를 따른다. "승인 전까지 기준은 `docs/SPEC.md`"라는 문구는 v1(PC 데모) 코드를 고칠 때에만 해당한다.
 - 계약 코드: `contracts/schemas/`, `unity/Assets/FireDrill/Core/Contracts/`, `unity/Assets/FireDrill/Runtime/Contracts/`, `server/app/schemas.py`.
-- **경계(I1~I14)의 경로·메시지 종류·칸 이름·값·형식은 `INTERFACES.md`와 계약 코드를 글자 그대로 따른다.** 비슷한 이름으로 바꾸거나, 칸을 빼거나 더하거나, 응답을 HTTP 오류 코드로 대신하지 않는다. 다르게 해야 하면 코드를 쓰기 전에 멈추고 사람에게 묻는다.
+- **경계(I1~I15)의 경로·메시지 종류·칸 이름·값·형식은 `INTERFACES.md`와 계약 코드를 글자 그대로 따른다.** 비슷한 이름으로 바꾸거나, 칸을 빼거나 더하거나, 응답을 HTTP 오류 코드로 대신하지 않는다. 다르게 해야 하면 코드를 쓰기 전에 멈추고 사람에게 묻는다.
 - 경계 변경은 혼자 하지 않는다. 계약 담당(D)에게 요청하고, `INTERFACES.md`와 계약 파일을 같은 PR에서 고친다.
 
 ## 0단계 전에는 경계 코드를 만들지 않는다

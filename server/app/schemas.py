@@ -9,7 +9,7 @@ shape as contracts/schemas/report_*.schema.json; a test runs the same examples t
 """
 from __future__ import annotations
 
-from typing import Any, Literal, get_args
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -637,7 +637,7 @@ class ReportSummaryResponse(Strict):
 
 class StaffDevice(Strict):
     device_id: str
-    kind: Literal["phone", "web"]  # DEVICE_TOKENS entry ending in ":web" -> web, else phone
+    kind: Literal["phone", "web", "smoke"]  # DEVICE_TOKENS entry ending in ":web" / ":smoke", else phone
     connected: bool
     status: WsStatus | None  # phase (I12) is inside status
     status_age_s: float | None
@@ -703,6 +703,75 @@ class WsObjectUsedAck(Strict):
                    "rejected": get_args(AckRejectedReason)}[self.result]
         if self.reason not in allowed:
             raise ValueError(f"reason {self.reason!r} is not allowed for result {self.result!r}")
+        return self
+
+
+# I15 smoke values. The smoke calculator (server PC) connects to /ws/smoke/{device_id}?token=... with a ":smoke" token;
+# the server passes messages between it and the phone's /ws/device/ socket. Shapes only until L2 implements the relay.
+
+ZoneIdKey = Annotated[str, Field(pattern=r"^z_")]
+EdgeIdKey = Annotated[str, Field(pattern=r"^e_")]
+SmokeNotReadyReason = Literal["no_calculator", "preparing", "busy", "map_failed"]
+
+
+class WsSmokePrepare(Strict):
+    """server -> calculator. The calculator downloads the map itself (I4)."""
+    type: Literal["smoke_prepare"] = "smoke_prepare"
+    run_id: str
+    floor_map_id: str = Field(pattern=r"^fm_")
+    floor_map_version: int = Field(ge=1)
+    scenario_id: str = Field(pattern=r"^s_")
+    state_interval_s: float = Field(gt=0)
+    input_timeout_s: float = Field(gt=0)
+
+
+class WsSmokeStop(Strict):
+    """server -> calculator: the run finished, was cancelled or was closed."""
+    type: Literal["smoke_stop"] = "smoke_stop"
+    run_id: str
+
+
+class WsSmokeReady(Strict):
+    """calculator -> server -> phone. The server itself sends no_calculator."""
+    type: Literal["smoke_ready"] = "smoke_ready"
+    run_id: str
+    ready: bool
+    reason: SmokeNotReadyReason | None
+
+    @model_validator(mode="after")
+    def _reason_only_when_not_ready(self):
+        if self.ready == (self.reason is not None):
+            raise ValueError("reason is required when ready is false and must be null when it is true")
+        return self
+
+
+class SmokeZone(Strict):
+    d: float = Field(ge=0, le=1, description="smoke density, log zone_d")
+    layer_y: float = Field(ge=0, allow_inf_nan=False, description="bottom of the smoke layer above the floor (m); no smoke: ceiling height")
+    temp_c: float = Field(allow_inf_nan=False)
+
+
+class WsSmokeState(Strict):
+    """calculator -> server -> phone, every state_interval_s after ignition. zones holds every zone of the map."""
+    type: Literal["smoke_state"] = "smoke_state"
+    run_id: str
+    fire_t: float = Field(ge=0, allow_inf_nan=False, description="seconds since ignition these values belong to")
+    zones: dict[ZoneIdKey, SmokeZone] = Field(min_length=1)
+
+
+class WsFireInput(Strict):
+    """phone -> server -> calculator: the whole state, sent at once on a change and every smoke.input_interval_s."""
+    type: Literal["fire_input"] = "fire_input"
+    run_id: str
+    fire_t: float | None = Field(ge=0, allow_inf_nan=False, description="seconds since ignition without pauses; null before it")
+    running: bool
+    doors: dict[EdgeIdKey, bool] = Field(description="every door of the map: open in the engine?")
+    extinguished: bool
+
+    @model_validator(mode="after")
+    def _nothing_runs_before_ignition(self):
+        if self.fire_t is None and (self.running or self.extinguished):
+            raise ValueError("running and extinguished must be false before ignition")
         return self
 
 
