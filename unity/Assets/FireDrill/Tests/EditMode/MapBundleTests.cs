@@ -51,6 +51,24 @@ namespace FireDrill.Tests
             CollectionAssert.IsEmpty(b.Notes);
         }
 
+        /// <summary>What the web editor uploads (L1): A and B are not along an axis, there is no tutorial, editor_state is full.</summary>
+        [Test]
+        public void WebEditorUpload_IsReadAndTrainedOn()
+        {
+            var bundle = JObject.Parse(File.ReadAllText(Path.Combine(CoreTestData.RepoDir, "contracts", "examples", "floor_map_draft.min.bundle.json")));
+            string id = (string)bundle["floor_map"]["floor_map_id"];
+            var map = FloorMap.Parse(bundle["floor_map"].ToString());
+            var scenario = FireDrillJson.Deserialize<Scenario>(bundle["scenarios"][0].ToString());
+            bundle["zone_graph"] = JObject.Parse(FloorMapConverter.ToZoneGraphJson(map, scenario));
+            bundle["buttons"] = new JArray();
+            var b = MapBundle.Parse(bundle.ToString(), id, (int)bundle["floor_map"]["version"]);
+            CollectionAssert.IsEmpty(b.Notes);
+            CollectionAssert.IsEmpty(FloorMapConverter.CheckScenario(b.Map, b.Scenario).Select(i => i.ToString()));
+            Assert.AreEqual(b.Map.Edges.Count(e => e.Type == EdgeType.Door), b.CheckableEdges.Count);
+            var spawn = b.Scenario.PlayerSpawn.Pos;
+            Assert.AreEqual(b.Map.Zones.Single(z => z.Spawn != null).Id, b.Graph.ZoneAt(spawn), "starts inside the drawn room");
+        }
+
         [Test]
         public void ZoneGraph_RoundingPasses_OneChangedValueBlocks()
         {
