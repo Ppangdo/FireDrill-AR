@@ -367,6 +367,46 @@ def test_ws_object_used_and_ack():
             api.WsObjectUsedAck.model_validate({"type": "object_used_ack", "press_id": "p_1", "t": 1.0, **bad_ack})
 
 
+SMOKE_MODELS = {"smoke_prepare": api.WsSmokePrepare, "smoke_stop": api.WsSmokeStop, "smoke_ready": api.WsSmokeReady,
+                "smoke_state": api.WsSmokeState, "fire_input": api.WsFireInput}
+
+
+def test_ws_smoke_examples():
+    """I15: the example messages use every message type and cover the whole demo floor."""
+    messages = json.loads((ROOT / "contracts/examples/smoke_messages.json").read_text(encoding="utf-8"))
+    graph = json.loads((ROOT / "unity/Assets/FireDrill/Config/zone_graph.json").read_text(encoding="utf-8"))
+    assert {m["type"] for m in messages} == set(SMOKE_MODELS)
+    for m in messages:
+        assert SMOKE_MODELS[m["type"]].model_validate(m).model_dump() == m
+        if m["type"] == "smoke_state":
+            assert set(m["zones"]) == {z["id"] for z in graph["zones"]}
+        if m["type"] == "fire_input":
+            assert set(m["doors"]) == {e["id"] for e in graph["edges"] if e["type"] == "door"}
+
+
+@pytest.mark.parametrize("kind, bad", [
+    ("smoke_ready", {"ready": True, "reason": "busy"}),
+    ("smoke_ready", {"ready": False, "reason": None}),
+    ("smoke_ready", {"ready": False, "reason": "tired"}),
+    ("smoke_state", {"zones": {}}),
+    ("smoke_state", {"zones": {"corridor": {"d": 0, "layer_y": 2.6, "temp_c": 20}}}),
+    ("smoke_state", {"zones": {"z_a": {"d": 1.2, "layer_y": 2.6, "temp_c": 20}}}),
+    ("smoke_state", {"zones": {"z_a": {"d": 0.2, "layer_y": 2.6}}}),
+    ("smoke_state", {"zones": {"z_a": {"d": 0.2, "layer_y": 2.6, "temp_c": float("nan")}}}),
+    ("smoke_state", {"fire_t": None}),
+    ("fire_input", {"fire_t": None, "running": True}),
+    ("fire_input", {"fire_t": -1}),
+    ("fire_input", {"doors": {"z_a": True}}),
+])
+def test_ws_smoke_rejects(kind, bad):
+    base = {"smoke_ready": {"run_id": "r1", "ready": True, "reason": None},
+            "smoke_state": {"run_id": "r1", "fire_t": 1.0, "zones": {"z_a": {"d": 0, "layer_y": 2.6, "temp_c": 20}}},
+            "fire_input": {"run_id": "r1", "fire_t": 1.0, "running": True, "doors": {"e_a": False}, "extinguished": False}}[kind]
+    SMOKE_MODELS[kind].model_validate(base)
+    with pytest.raises(pydantic.ValidationError):
+        SMOKE_MODELS[kind].model_validate({**base, **bad})
+
+
 def test_ws_v1_messages_unchanged():
     assert api.WsAbort(by="staff").model_dump(exclude_none=True) == {"type": "abort", "by": "staff"}
     api.WsAbort(by="system", reason="network")

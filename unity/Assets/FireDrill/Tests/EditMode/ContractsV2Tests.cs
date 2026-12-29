@@ -84,6 +84,8 @@ namespace FireDrill.Tests
             var ctx = new RunContext("r1", 1, "fm_demo_3f", 2, "s_demo_fire", null);
             Assert.IsNotNull(ctx.CheckableEdges);
             Assert.AreEqual(0, ctx.CheckableEdges.Count);
+            Assert.IsNull(ctx.Smoke, "no smoke source: the PC demo computes smoke itself (I15)");
+            Assert.Throws<System.ArgumentNullException>(() => new FireInput(null, false, null, false));
             Assert.IsFalse(new LifecycleResult(false, "not_prepared").Ok);
             var r = new IntentResult(false, "no_towel", 12.5f);
             Assert.IsFalse(r.Applied);

@@ -1,6 +1,6 @@
 # L4 폰 앱 — 계층 명세서 (초안)
 
-**사람 승인 전 초안이다.** 경계는 [INTERFACES.md](INTERFACES.md) 확정안 v1(커밋 02c9e6e)을 따른다. 둘이 다르면 INTERFACES가 맞다. 결정 D1~D8은 [README.md](README.md), 흐름은 [../mobile/FLOW.md](../mobile/FLOW.md)에 있다. 이 문서가 승인되면 [../mobile/SPEC_MOBILE.md](../mobile/SPEC_MOBILE.md)의 3장(사용 흐름), 5장(착용 화면과 안전), 6장(입력), 9.2(손잡이 손 판정)를 대신한다.
+**사람 승인 전 초안이다.** 경계는 [INTERFACES.md](INTERFACES.md) 확정안 v1(커밋 02c9e6e)을 따른다. 둘이 다르면 INTERFACES가 맞다. 결정 D1~D9는 [README.md](README.md), 흐름은 [../mobile/FLOW.md](../mobile/FLOW.md)에 있다. 이 문서가 승인되면 [../mobile/SPEC_MOBILE.md](../mobile/SPEC_MOBILE.md)의 3장(사용 흐름), 5장(착용 화면과 안전), 6장(입력), 9.2(손잡이 손 판정)를 대신한다.
 
 수치는 설정 키로만 적는다. 키 이름 앞의 파일은 `unity/Assets/FireDrill/Config/`의 파일이다(`mobile_runtime.` = `mobile_runtime.json`).
 
@@ -24,6 +24,7 @@
 **하지 않는 것**
 
 - 맵 편집과 저장. PC 웹(L1)이 한다. 폰은 서버에 맵을 올리지 않는다.
+- 연기 계산. 서버 PC의 연기 계산기가 한다(D9). 폰 앱은 받은 값을 L5에 넘길 뿐이다(I15).
 - 평가와 점수. L5가 한다. 폰 앱은 의도를 넘기고 결과를 보낼 뿐이다.
 - 기물 거리 검사. 버튼 의도는 거리를 보지 않는다(I7). 거리 기록(`dist_m`)도 L5가 남긴다.
 - 문 열림 판단(DOOR_OPEN). L5가 머리 위치로 한다. 폰 앱은 `ToggleDoor`를 내지 않는다(I7).
@@ -46,6 +47,7 @@
 | I12 훈련 세션 | L4 ↔ L2 | 학생 번호로 session(v2), 맵 버전·시나리오로 run을 만든다. RUN_START 전에 멈추면 run을 취소한다. 상태(`phase`)를 보고하고 교관 중단(`abort {by, reason}`)을 받는다 | `POST /sessions`, `POST /sessions/{sid}/runs`, `POST /runs/{rid}/cancel`, WS `status`·`abort` |
 | I13 공간·몸·분사 | L4 → L5 | `ISpaceProvider`, `IPlayerRig`, `IContinuousSprayInput`을 만든다. `IAimSource`는 지운다 | `PlatformContracts.cs` |
 | I14 훈련 수명 | L4 ↔ L5 | `Prepare(map, RunContext)`, 브리핑 확인 때 `Begin()`, 다음 학생 때 `ResetForNextRun()`. `IntentHandled`로 ack, `RunEnded`로 끝 화면·전송. `RequestPause(AbortConfirm)`·`ReleasePause(AbortConfirm)`로 중단 확인을 걸고 풀고, 서버 연결이 바뀌면 `NetworkConnected`를 넣는다 | `ITrainingLifecycle`, `RunContext` |
+| I15 연기 값 | L2 ↔ L4 → L5 | `smoke_ready`·`smoke_state`를 받아 `ISmokeSource`로 L5에 주고, L5의 `FireInput`을 `fire_input`으로 보낸다 | `/ws/device/{device_id}`, `ISmokeSource` |
 
 L4 안에서만 쓰는 형식(맵 캐시, 진단 로그, 로컬 run 파일)은 5절에 적는다.
 
@@ -62,6 +64,7 @@ L4 안에서만 쓰는 형식(맵 캐시, 진단 로그, 로컬 run 파일)은 5
 | 입력 어댑터 | 볼륨 키·시선 → 의도와 화면 동작(4.3) | `Platform/Mobile/Input/PhoneKeyMap.cs` (새로, 엔진 비참조), `VolumeKeys.cs`, `ChoiceGazeInput.cs` |
 | 버튼 어댑터 | `object_used` → `Intent`, 중복 무시, ack(4.4) | `Platform/Mobile/Input/ObjectUsedAdapter.cs` (새로, 엔진 비참조) |
 | 서버 연결 | I12 run 예약·취소, I6 수신·ack, I8·I9 전송·재전송 | `Runtime/Net/ServerClient.cs` (바꿈), `Platform/Mobile/Net/RunReservation.cs` (새로) |
+| 연기 값 받기 | `ISmokeSource` 구현. 마지막 `smoke_ready`·`smoke_state`를 들고 있고 `fire_input`을 보낸다 | `Platform/Mobile/Net/ServerSmokeSource.cs` (새로) |
 | 표시 | 렌즈 합성, 밤 어둡게 하기, 안전 층, "멈추세요" 표시 | `Display/LensCompositor.cs` (바꿈), `Display/SafetyOverlay.cs` (새로) |
 | 현장 확인 | 문틀 오차 검사, 보행 정확도(M2), 케이스 렌즈 조정 | `Instructor/FloorMapEditor.cs`를 줄여 `Instructor/FieldCheck.cs`로 |
 | 진단 로그 | 기존 진단 로그. 손 표본을 빼고 버튼·ack·렌즈 간격·중단 확인을 더한다 | `Runtime/MobilePlatform.Diag.cs` (바꿈) |
@@ -79,7 +82,7 @@ L4 안에서만 쓰는 형식(맵 캐시, 진단 로그, 로컬 run 파일)은 5
 | 3 | 메뉴 | 손 | 선생님 | 맵, 정렬 상태, 서버 상태를 보인다. 버튼: 훈련, 다시 정렬, 맵 바꾸기, 현장 확인 | "훈련" → 정렬이 없으면 4, 있으면 5 |
 | 4 | A·B 정렬 | 손 | 선생님 | 안내 사진·메모를 보고 화면 가운데 십자선으로 A, B를 짚는다. 거리 검사 | 거리 통과 → 정렬 `Placed` → 5 |
 | 5 | 학생 번호 | 손 | 선생님 | 학년·반·번호를 고른다(4.8). "다음 번호"는 앞 학생 번호 + 1 | 확인 → 6 |
-| 6 | run 예약 | 손 | 앱 | `POST /sessions`(v2: `floor_map_id`, `floor_map_version`) → `POST /sessions/{sid}/runs` → I14 `Prepare(map, RunContext)` | 성공 → 7. 실패·`map_busy` → 5에 이유 표시 |
+| 6 | run 예약 | 손 | 앱 | `POST /sessions`(v2: `floor_map_id`, `floor_map_version`) → `POST /sessions/{sid}/runs` → I14 `Prepare(map, RunContext)` → 연기 계산기 준비 기다림(I15 `smoke_ready`) | 성공 → 7. 실패·`map_busy`·연기 계산기 없음 → 5에 이유 표시 |
 | 7 | 착용 | 착용 | 선생님 | 렌즈 화면을 켠다. 학생이 케이스를 쓴다. 이 순간부터 터치를 버린다 | 볼륨 + 짧게 |
 | 8 | 렌즈 간격 | 착용 | 학생 | 맞춤 무늬를 보며 볼륨 +/− 짧게로 간격을 맞춘다 | "하나로 보임" = 볼륨 + 길게 |
 | 9 | 선 키 | 착용 | 학생 | 똑바로 서서 정면을 본다 | `mobile_runtime.rig.standing_average_s` 평균이 끝남 |
@@ -117,7 +120,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | `Menu` | 맵 준비됨 | "훈련" → `Align`(정렬 없음) 또는 `Student`. "현장 확인" → `FieldCheck` |
 | `Align` | 정렬 없음, "다시 정렬", `AlignLost`에서 터치 | A·B 통과 → 정렬 `Placed` → `Student`(훈련) 또는 `FieldCheck` |
 | `Student` | 정렬 있음 | 번호 확인 → `Reserve` |
-| `Reserve` | 번호 확인 | run 받음 → `PutOn`. 실패 → `Student` |
+| `Reserve` | 번호 확인 | run 받고 `smoke_ready {ready: true}` → `PutOn`. 실패 → `Student`. `preparing`은 `smoke.ready_timeout_s`까지 기다리고, 넘거나 다른 이유면 run을 취소하고 `Student` |
 | `PutOn` | run 받음 | 볼륨 + 짧게 → `LensFit` |
 | `LensFit` | | 볼륨 + 길게 → `Standing` |
 | `Standing` | | 선 키 끝 → `DoorCheck` |
@@ -255,7 +258,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 층 (그리는 순서) | 내용 | 밤에 |
 | --- | --- | --- |
 | 1. 카메라 영상 | 실제 공간 | 밝기 × `night.camera_brightness`. 단, `night.min_camera_brightness` 아래로 내리지 않는다(실제 장애물이 보여야 함) |
-| 2. 가상 장면 | 불, 연기, NPC, 가상 기물 (L5) | L5가 정한 대로 |
+| 2. 가상 장면 | 불, 연기(서버에서 받은 값으로 그림, I15), NPC, 가상 기물 (L5) | L5가 정한 대로 |
 | 3. 안전 층 | 버튼이 있는 기물의 표지, 모든 문·통로의 문틀 윤곽 | 어둡게 하지 않는다. 연기 위에 그린다 |
 | 4. UI | 안내, 선택지, "멈추세요" | 어둡게 하지 않는다 |
 
@@ -317,6 +320,7 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 앱을 다시 켬 | `runs/pending.json`에 남은 run을 이어 보낸다. 다 보내면 그 항목을 지운다 |
 | WS 끊김 | **멈추지 않는다.** 훈련은 계속하고 이벤트는 쌓았다가 다시 보낸다. 지금의 ping 감시 일시정지(`ServerDisconnected`)는 폰에서 쓰지 않는다. L4는 I14 `NetworkConnected`를 false로 넣고, 돌아오면 true로 넣는다. 화면 구석에 "서버 연결 끊김"만 보인다. `network.lost_abort_s`(`runtime.json`)를 넘기면 L5가 ABORT(system, network) |
 | 상태 보고 | WS `status`를 `network.ws_status_interval_s`마다(있음). 선택 칸 `phase`(I12 값)를 더한다 |
+| 연기 값 (I15) | `ISmokeSource.Send`는 바로 보낸다. 쌓지 않는다. 끊긴 동안의 `fire_input`은 버리고, 다시 붙으면 마지막 것 하나만 보낸다. 받은 값은 메인 스레드에서 `Received`로 알린다. 새 값이 없으면 마지막 값을 그대로 준다 |
 
 ## 5. 데이터 형식과 설정 키
 
@@ -488,6 +492,8 @@ L4 상태(`PhoneState`)와 L5 상태(`FlowState`)는 따로다. L4는 L5 상태�
 | 발열 경고(안드로이드 열 상태) | 메뉴에 경고만 | 진단 로그 `session`에 기록 |
 | 앱이 잠시 멈춤(홈 제스처, 전화) | 추적 상실과 같다(4.6) | "멈추세요" |
 | 훈련 중 WS 끊김 | 계속 진행, 쌓아 두고 재전송(4.11) | "서버 연결 끊김" (구석) |
+| 착용 전 연기 계산기 없음·준비 실패 (`no_calculator`, `busy`, `map_failed`, 시간 초과) | run을 취소하고 `Student`로 | "서버 PC에서 연기 계산기를 켜 주세요" 등 이유별 안내 |
+| 훈련 중 연기 값이 끊김 | 마지막 값으로 계속. 오래가면 L5가 중단(I15) | "연기 연결 끊김" (구석) |
 | `object_used` 이상(모르는 대상, 다른 run) | 의도 없음, ack `ignored` | 없음 (진단 로그) |
 | 이벤트 4xx | 그 run 전송 멈춤, 로컬 파일 유지 | 결과 화면 "서버 거절" |
 | 예외 | 착용 중 예외가 나도 볼륨 키 처리와 중단 길은 따로 돈다(`VolumeKeyHub`가 다른 구성 요소에 기대지 않음) | |
@@ -570,6 +576,7 @@ L2, L5가 없어도 시험할 수 있게 한다.
 | 추적 상실 | 짧게 → 이어 감, 길게 → ABORT `tracking_lost`, 끊긴 동안 "멈추세요"와 가상 물체 숨김 | PlayMode 5, 실기 8 |
 | 밤 안전 표시 | 버튼 표지·문틀이 밝게, 카메라 밝기 하한 지킴 | 실기 9 (착용자 확인) |
 | 전송·재전송 | WS·HTTP를 끊었다 이어도 서버 이벤트 수 = 폰 이벤트 수, 앱을 다시 켜도 같음 | PlayMode 6·7, 실기 11 |
+| 연기 값 받기 | 가짜 계산기가 보낸 값이 그대로 L5에 가고, 계산기가 없으면 착용 전에 막힘 | PlayMode (실제 서버 + 가짜 계산기) |
 | 다음 학생 | 장면을 다시 읽지 않고, 다시 정렬 없이 연달아 두 run | PlayMode 1, 실기 10 |
 | 손 제거 | 빌드에 MediaPipe 없음, `hand`·`hand_action` 진단 줄 0, 손 관련 파일 6절대로 지워짐 | 빌드 로그, 코드 검색 |
 | PC 회귀 | PC EditMode·PlayMode 전부 통과, 표준 로그 기대값 그대로 | 자동 |
@@ -599,3 +606,5 @@ L2, L5가 없어도 시험할 수 있게 한다.
 남은 차이: 없음.
 
 > 12/17: INTERFACES **v1.2**에 맞춰 본문을 고쳤다. 무엇이 바뀌었는지는 INTERFACES "v1.2에서 정한 것"에 있다.
+
+> 12/29: INTERFACES **v1.4**(I15 연기 값)에 맞춰 1, 2, 3, 4.1, 4.2, 4.7, 4.11, 7.1, 9절을 고쳤다.

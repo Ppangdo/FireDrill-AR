@@ -1,6 +1,6 @@
 # L2 서버 — 계층 명세서
 
-> **상태: 초안 (2026-12-12), 사람 승인 전. INTERFACES.md 확정안 v1(커밋 02c9e6e)에 맞췄다.** 이 문서와 [INTERFACES.md](INTERFACES.md)가 다르면 INTERFACES.md가 맞다. 결정 D1~D8은 [README.md](README.md)에 있다. 승인 전까지 저장소의 단일 기준은 `docs/SPEC.md`(9장, 14.6)와 `server/app/schemas.py`다.
+> **상태: 초안 (2026-12-12), 사람 승인 전. INTERFACES.md 확정안 v1(커밋 02c9e6e)에 맞췄다.** 이 문서와 [INTERFACES.md](INTERFACES.md)가 다르면 INTERFACES.md가 맞다. 결정 D1~D9는 [README.md](README.md)에 있다. 승인 전까지 저장소의 단일 기준은 `docs/SPEC.md`(9장, 14.6)와 `server/app/schemas.py`다.
 > 표기: **[제안]**은 이 문서가 처음 정하는 값이다. 사람이 확정할 때까지 임시로 쓴다(INTERFACES 미결정 X5). 수치는 설정 키 이름으로 적고, 기본값은 5.6절 표에만 둔다.
 
 ## 1. 목적과 범위
@@ -21,6 +21,7 @@ L2는 시연 노트북에서 도는 FastAPI 서버(`server/`)다. 맵, 버튼, �
 | 8 | 레포트 조회: 목록, 상세, 반 요약 | I10 |
 | 9 | 교관 명령·상태, 교관 화면·레포트 뷰어 페이지와 `/static/*` 제공 | I11 |
 | 10 | LLM 중계(NPC 대사, 레포트 문장): 지금 그대로 | SPEC 8장 |
+| 11 | 연기 값 중계: 연기 계산기와 폰 사이에서 메시지를 넘긴다 | I15 |
 
 **하지 않는 것**
 - **점수를 정하지 않는다.** 정본은 폰의 평가 결과다(I9). 서버는 같은 규칙(`ref_eval.py`)으로 다시 계산해 비교만 한다.
@@ -28,6 +29,7 @@ L2는 시연 노트북에서 도는 FastAPI 서버(`server/`)다. 맵, 버튼, �
 - **스캔 변환과 편집기를 만들지 않는다.** `/maps/draft`가 부르는 변환기와 `/maps/editor`의 페이지는 L1이 만든다.
 - **웹 화면을 만들지 않는다.** 교관 화면과 레포트 뷰어의 HTML·JS는 L6 몫이다. L2는 API와 파일 제공만 한다.
 - **버튼 의미를 해석하지 않는다.** `held_ms`가 충분한지, 기물 종류가 무엇인지는 보지 않는다. 그대로 폰에 넘긴다. 누르고 있기 판단은 L5(I7)다.
+- **연기를 계산하지 않는다.** 계산은 따로 도는 연기 계산기(L5)가 한다. 서버는 모양만 검사해 넘기고, 값을 고치거나 저장하지 않는다.
 - **조작을 다시 보내지 않는다.** ack가 없어도 재전송하지 않는다. 교관 화면에 "ack 안 옴"으로만 보여 준다.
 - **이벤트를 지어내지 않는다.** 서버가 run을 닫아도 events에 ABORT를 쓰지 않는다. run 행에 `closed_by`만 남긴다.
 - **학생 이름·개별 로그인**: 두지 않는다(D6, D8).
@@ -47,6 +49,7 @@ L2는 시연 노트북에서 도는 FastAPI 서버(`server/`)다. 맵, 버튼, �
 | I10 레포트 조회 | 만든다 | L6 뷰어 | HTTP | 4.6, 5.5 |
 | I11 교관 명령·상태 | 요청은 받고 응답을 만든다 | L6 교관 화면 | HTTP | 4.7, 5.5 |
 | I12 훈련 세션 | 요청은 받고 응답·WS 메시지를 만든다 | L4 폰 | HTTP + WebSocket | 4.4, 5.3, 5.4 |
+| I15 연기 값 | `smoke_prepare`·`smoke_stop`을 만들고 나머지는 넘긴다 | 연기 계산기(L5), L4 폰 | WebSocket | 4.9, 5.3 |
 
 L2가 쓰는 계약 파일(승인 후)은 다음과 같다.
 - `contracts/schemas/`: `floor_map`, `scenario`, 새 `map_bundle`, `map_issue`, `button_press`, `button_heartbeat`, `report_list`, `report_detail`, `report_summary`
@@ -75,12 +78,13 @@ L2가 쓰는 계약 파일(승인 후)은 다음과 같다.
 | 재평가 | `server_check.py` (새로) | 받은 이벤트로 `ref_eval.evaluate` → 폰 결과와 비교. finish 뒤 백그라운드로 | refs, db |
 | 레포트 조회 | `reports.py` (새로) | 목록, 상세, 반 요약 | db |
 | 기기 허브 | `devices.py` (있음, 추가) | WebSocket 연결, status(`phase` 포함), `abort`, 새로 `send`, ack 콜백 | — |
+| 연기 중계 | `smoke.py` (새로) | `/ws/smoke/{device_id}`, 계산기 연결 하나, run마다 마지막 `smoke_ready`·`smoke_state`·`fire_input` 보관 | runs, devices |
 | LLM 중계 | `llm.py`, `templates.py` (있음) | 그대로 | — |
 | 시계 | `clock.py` (새로) | `now()`(UTC 벽시계)와 `mono()`(단조 시계). 시험에서 가짜 시계로 바꾼다 | — |
 
 **상태를 두는 곳**
 - **DB**: 맵·버전·파일 목록, 짝 표, 버튼 마지막 상태, 누름 기록, 세션·run, 이벤트, 평가, 재평가, 레포트 문장.
-- **메모리**: WebSocket 연결, 기기별 마지막 status(지금처럼), run별 마지막 활동 시각(DB에도 주기적으로 쓴다).
+- **메모리**: WebSocket 연결, 기기별 마지막 status(지금처럼), 진행 중 run의 마지막 연기 메시지(4.9), run별 마지막 활동 시각(DB에도 주기적으로 쓴다).
 - 서버를 다시 켜도 진행 중 run과 맵 잠금은 DB에 남는다. 폰이 다시 붙지 않으면 4.4의 정리 규칙으로 닫힌다.
 
 ## 4. 동작
@@ -420,6 +424,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | --- | --- | --- |
 | 폰, 웹 화면, 편집기 | `X-Device-Token` 또는 `?token=` | `DEVICE_TOKENS`에 있는가 (있음) |
 | 폰 WebSocket | `?token=` | 토큰의 기기 = 경로의 `device_id` (있음) |
+| 연기 계산기 WebSocket | `?token=` | 토큰의 기기 = 경로의 `device_id`이고 종류가 `smoke` (`DEVICE_TOKENS` 항목 끝 `:smoke`). `smoke` 토큰은 폰 WebSocket에 쓸 수 없다 |
 | 버튼 | `X-Button-Token` | `BUTTON_TOKENS`(`btn_id:token,...`)에서 경로의 `button_id`의 토큰인가. 아니면 401 `bad_token` |
 | `/static/*` | 없음 | 토큰 없이 내준다. 데이터가 없는 파일(JS·CSS·그림)만 둔다 |
 
@@ -427,6 +432,21 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 - 기기 토큰은 지금처럼 역할을 나누지 않는다. 역할 분리는 10절 U4.
 - 토큰 비교는 `hmac.compare_digest`로 한다.
 - 버튼 토큰은 `/buttons/*` 말고는 쓸 수 없다. 기기 토큰은 `/buttons/*`에 쓸 수 없다.
+
+### 4.9 연기 값 중계 (I15)
+
+| 언제 | 서버가 하는 일 |
+| --- | --- |
+| v2 run을 만듦 | 계산기가 붙어 있으면 `smoke_prepare`를 보낸다. 없으면 그 폰에 `smoke_ready {ready: false, reason: no_calculator}`를 보낸다. v1 세션(PC 데모)의 run은 하지 않는다 |
+| 폰이 `fire_input`을 보냄 | 그 run이 진행 중이고 그 기기의 것이면 보관하고 계산기에 넘긴다. run 활동 시각에도 쓴다 |
+| 계산기가 `smoke_ready`·`smoke_state`를 보냄 | 진행 중 run의 것이고 모양이 맞으면 보관하고 그 run의 폰에 넘긴다. `zones`가 그 맵 버전의 구역 전부인지 본다 |
+| run이 끝남·취소됨·닫힘 | 계산기에 `smoke_stop`을 보내고 보관한 것을 지운다 |
+| 계산기가 끊김 | 진행 중 run의 폰에 `smoke_ready {ready: false, reason: no_calculator}`를 보낸다. 마지막 `smoke_state`는 지우지 않는다 |
+| 계산기가 붙음 | 진행 중인 v2 run마다 `smoke_prepare`와 보관한 `fire_input`을 보낸다 |
+| 폰이 다시 붙음 | 보관한 `smoke_ready`와 `smoke_state`를 보낸다 |
+
+- 넘기기는 버튼 신호를 늦추면 안 된다. `smoke_state`는 밀리면 **마지막 것만** 보낸다. `object_used`와 `abort`는 연기 메시지를 기다리지 않는다.
+- 서버를 다시 켜면 보관한 것이 없다. 계산기와 폰이 다시 붙으면서 채워진다.
 
 ## 5. 데이터 형식과 설정 키
 
@@ -486,7 +506,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 - 버튼은 응답이 2xx면 성공이다. 409·429, 5xx, 시간 초과는 같은 `boot`·`seq`로 다시 보낸다. 그 밖의 4xx는 다시 보내지 않는다(I5).
 - 버튼 펌웨어가 읽는 것은 상태 코드와 heartbeat의 `heartbeat_s`, `stay_awake`뿐이다. `press_id`, `routed`, `reason`은 시리얼 로그에만 남기고 LED로 구분하지 않는다(L3).
 
-### 5.3 WebSocket 메시지 (I6, I12)
+### 5.3 WebSocket 메시지 (I6, I12, I15)
 
 | 방향 | 메시지 | 비고 |
 | --- | --- | --- |
@@ -495,6 +515,7 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | 폰 → 서버 | `{type: "status", run_id, state, t, zone, fed, stage, phase?}` | 있음 + 선택 칸 `phase`(`align`, `student`, `put_on`, `lens_fit`, `standing`, `door_check`, `briefing`, `training`, `abort_confirm`, `tracking_hold`, `end`). run 활동 시각에 쓴다 |
 | 서버 → 폰 | `{type: "abort", by: "staff"\|"system", reason?: "staff_request"\|"network"}` | 있음 + 선택 칸 `reason` |
 | 서버 → 폰 | `{type: "ping"}` | 있음 |
+| 계산기 ↔ 서버 ↔ 폰 | `smoke_prepare`, `smoke_stop`, `smoke_ready`, `smoke_state`, `fire_input` | 새로. 모양은 INTERFACES I15 |
 
 - 잘못된 메시지는 지금처럼 무시하고 로그에 남긴다. 연결은 끊지 않는다.
 - 한 기기에 보내는 메시지는 지금의 `DeviceConn.lock`으로 순서를 지킨다.
@@ -541,6 +562,8 @@ INTERFACES I3의 순서대로 한다: 스키마 → `ref_floor_map` 함수들 �
 | `maps.zone_overlap_m2` | (L1 제안값) | `zone_overlap` 검사 기준 |
 | `scan.*`, `editor.*` | (L1이 정함) | `/maps/authoring-kit`로 전달 |
 | `web.*` | (L6가 정함) | `/staff/ui-config`로 전달 |
+| `smoke.state_interval_s` | 0.5 | 계산기가 `smoke_state`를 보내는 간격. `smoke_prepare`로 전달 |
+| `smoke.input_timeout_s` | 3.0 | `fire_input`이 없으면 계산을 멈추는 시간. `smoke_prepare`로 전달 |
 
 **L2 안에서만 쓰는 것**
 
@@ -678,6 +701,8 @@ SQLModel + SQLite(지금과 같다). **굵게**는 새 표나 새 칸이다.
 | 늦은 누름·연타·짝 없음·run 없음·기기 끊김 | 기록만 | 200 `routed: false` + `reason` |
 | `object_used` 보내다 예외 | 기록, 연결 정리는 기존 허브가 함 | 200 `routed: false, reason: device_offline` |
 | ack 안 옴 | 다시 보내지 않음 | 교관 화면 "ack 안 옴" |
+| 연기 계산기가 없음·끊김 | run은 그대로 둔다. 폰에 알린다(4.9) | WS `smoke_ready` + `no_calculator` |
+| 연기 메시지의 모양이 틀림, 진행 중 아닌 run, 다른 기기의 run | 넘기지 않고 로그에만 | — |
 | 폰이 `runs.stale_s` 동안 조용함 | run을 `closed(stale)`로 닫고 맵 풂 | — |
 | 닫힌 run의 기기가 다시 status를 보냄 | `abort {by: system, reason: network}` 보냄 | — |
 | 닫힌 run에 events·finish가 옴 | 받아 저장, 잠금은 다시 걸지 않음 | 200 |
@@ -764,6 +789,7 @@ L2는 다른 계층 없이 시험한다. 진짜 버튼·폰·편집기 대신 �
 | 11 | 지금 DB를 복사해 새 서버를 띄우면 백업이 생기고 옛 기록이 레포트 목록에 나온다 | 개발 PC에서 한 번 |
 | 12 | 학생 이름을 받는 칸이 어디에도 없다. 로그에 학생 번호가 없다 | 코드 검토, 로그 검색 |
 | 13 | 개발 PC에서 `python -m` 명령만으로 서버·시험·도구가 돈다 | 개발 PC |
+| 14 | 가짜 계산기와 가짜 폰을 붙이면 `fire_input`과 `smoke_state`가 서로에게 가고, 둘 중 하나를 끊었다 붙여도 마지막 값부터 이어진다. 연기 메시지가 흐르는 동안에도 버튼 지연이 기준 7·8을 지킨다 | pytest, `scripts/press_latency.py` |
 
 ## 10. 미결정
 
@@ -792,3 +818,5 @@ INTERFACES의 미결정 X1(시나리오 여럿), X5(설정 기본값)가 L2에�
 > 12/12: INTERFACES의 미결정 X1~X5는 "결정 X1~X5"로 모두 정해졌다. 이 문서에서 X1~X5를 미결정으로 적은 곳은 그 표를 따른다.
 
 > 12/17: INTERFACES **v1.2**에 맞춰 본문을 고쳤다. 무엇이 바뀌었는지는 INTERFACES "v1.2에서 정한 것"에 있다.
+
+> 12/29: INTERFACES **v1.4**의 연기 값 중계(I15)를 4.9에 넣었다.

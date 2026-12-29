@@ -1,4 +1,4 @@
-# 계층 사이 인터페이스 (확정안 v1.3)
+# 계층 사이 인터페이스 (확정안 v1.4)
 
 계층 L1~L6은 이 문서의 경계로만 맞닿는다. 이 문서와 계층 명세서가 다르면 **이 문서가 맞다**.
 
@@ -6,6 +6,7 @@
 - **12/12 v1.1**: 계층 명세서를 v1에 맞춘 뒤 L2·L5·L6에 남은 작은 차이 13건을 정했다. 맨 끝 "v1.1에서 정한 것"에 있다.
 - **12/17 v1.2**: 계층 명세서끼리 같은 응답을 다르게 적은 곳과 빈 곳 21건을 정하고, 계층 명세서 본문도 같이 고쳤다. 맨 끝 "v1.2에서 정한 것"에 있다.
 - **12/28 v1.3**: 문 상태 확인을 손잡이 버튼에서 "문 앞에서 기다리기"로 바꿨다(D3). 맨 끝 "v1.3에서 정한 것"에 있다.
+- **12/29 v1.4**: 연기를 서버 PC가 계산하고 폰은 받은 값을 그린다(D9). 새 경계 I15. 맨 끝 "v1.4에서 정한 것"에 있다.
 - **사람 승인 전**이다. 승인되면 계약 파일(`contracts/schemas/`, `Core/Contracts/`, `Runtime/Contracts/`, `server/app/schemas.py`)로 옮기고, 이 문서는 그 파일들의 설명이 된다.
 - "있음"은 지금 저장소 코드에 있는 것이고, "새로"는 만들 것이다.
 - 수치는 코드에 쓰지 않는다. 설정 키 이름만 적고, 키 목록은 맨 끝 표에 있다.
@@ -20,6 +21,8 @@
                                             v  |
                                           L4 폰 앱 --I7, I13, I14--> L5 훈련 핵심
                                                    <--I8, I9, I14---
+
+ [연기 계산기 (L5, 서버 PC)] <--I15--> L2 서버 <--I15--> L4 폰 앱 --I15--> L5 훈련 핵심
 ```
 
 | 경계 | 만드는 쪽 → 받는 쪽 | 전송 | 형식 정의 (승인 후 계약 파일) | 상태 |
@@ -38,6 +41,7 @@
 | I12 훈련 세션 | L4 ↔ L2 | HTTP + WebSocket | `server/app/schemas.py` | 있음, 바뀜 |
 | I13 공간·몸·분사 | L4 → L5 | C# | `ISpaceProvider`, `IPlayerRig`, `IContinuousSprayInput` | 있음 |
 | I14 훈련 수명 | L4 ↔ L5 | C# | `ITrainingLifecycle`, `RunContext` | 새로 |
+| I15 연기 값 | 연기 계산기(L5) ↔ L2 ↔ L4 → L5 | WebSocket / C# | `WsSmokePrepare`, `WsSmokeStop`, `WsSmokeReady`, `WsSmokeState`, `WsFireInput`, `ISmokeSource` | 새로 (v1.4) |
 
 ## 공통 규칙
 
@@ -364,7 +368,7 @@ readonly struct Intent {
 
 | 요청 | 하는 일 | 상태 |
 | --- | --- | --- |
-| `GET /staff/devices` | 기기 연결·상태. 항목에 `kind: phone\|web`을 더한다. `phase`(I12)는 항목의 `status` 안에 있다 | 있음, 칸 추가 |
+| `GET /staff/devices` | 기기 연결·상태. 항목에 `kind: phone\|web\|smoke`를 더한다. `phase`(I12)는 항목의 `status` 안에 있다 | 있음, 칸 추가 |
 | `POST /staff/abort/{device_id}` | 훈련 중단 → 폰에 WS `abort {by: staff, reason: staff_request}` | 있음 |
 | `GET /staff/runs/active` | 맵마다 한 줄. run 없는 맵도 넣음. 모양은 아래 | 새로 |
 | `POST /staff/runs/{rid}/close` | 진행 중 run을 강제로 닫아 맵을 풂(`closed_by: staff`). 폰에는 WS `abort {by: staff, reason: staff_request}`. 응답 `{ok, run_id, closed_by}`. 없는 run 404 `not_found`, 이미 끝난 run 409 `run_not_active` | 새로 |
@@ -414,7 +418,7 @@ readonly struct Intent {
 
 - 버튼이 끊겼는지는 화면이 `last_seen_at`과 `web.button_silent_s`로 판단한다. 서버는 따로 판단하지 않는다.
 
-- **기기 `kind`**: `DEVICE_TOKENS` 항목 끝에 선택 부분 `:web`을 붙이면 `web`, 없으면 `phone`이다(예 `staff_pc:tok123:web`).
+- **기기 `kind`**: `DEVICE_TOKENS` 항목 끝에 선택 부분 `:web`을 붙이면 `web`, `:smoke`를 붙이면 `smoke`(연기 계산기, I15), 없으면 `phone`이다(예 `staff_pc:tok123:web`).
 - **버튼 짝 표**: `(floor_map_id, button_id) → target_id`다. 한 버튼은 한 맵에서 한 대상에만 묶인다. 한 대상에는 버튼을 여러 개 묶어도 된다.
 - **짝과 대신 누르기의 대상**: 그 맵 버전에 있는 기물(`o_`, `window` 제외)과 `handle`이 있는 문(`type: door`인 `e_`)이다. 짝은 마지막 버전으로, 대신 누르기는 진행 중 run의 버전으로 확인한다.
 - **대신 누르기**는 짝이 없어도 된다. 버튼이 죽은 경우를 위해서다.
@@ -462,7 +466,7 @@ readonly struct Intent {
 정렬은 AR 세션에 묶여 있다. 그래서 학생이 바뀔 때 장면을 다시 읽지 않는다. 앱 셸 하나가 AR 세션을 유지하고, L5는 아래 인터페이스로 run을 시작하고 끝내고 처음 상태로 돌린다.
 
 ```
-RunContext { run_id, attempt, floor_map_id, floor_map_version, scenario_id, checkable_edges[] }
+RunContext { run_id, attempt, floor_map_id, floor_map_version, scenario_id, checkable_edges[], smoke }   // smoke = I15 ISmokeSource, 없으면 null
 
 readonly struct LifecycleResult { bool Ok; string Reason; }   // 실패 이유는 아래 표
 readonly struct IntentResult { bool Applied; string Reason; float? T; }   // Applied=false → I6 ack rejected
@@ -491,6 +495,7 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 | `map_invalid` | 시나리오나 `checkable_edges`가 그래프에 없는 ID 또는 문이 아닌 것을 가리킴 |
 | `not_prepared` | `Prepare` 없이 `Begin` |
 | `not_ready` | `Begin`인데 `ISpaceProvider.Ready`가 false |
+| `smoke_not_ready` | `Begin`인데 `RunContext.Smoke`가 있고 그 `Ready`가 false (I15) |
 
 - **`IntentResult.Reason` (rejected 이유, L5가 고정)**: `not_training`, `paused`, `duplicate`, `unknown_target`, `wrong_target`, `already_done`, `no_towel`, `hold_too_short`, `too_far`, `extinguisher_empty`. I6 ack의 `ignored` 이유(L4가 엔진에 넣지 않은 경우)와는 따로 센다.
 - `TrackingHold`는 L5가 `ISpaceProvider.Ready`를 보고 스스로 건다. `AbortConfirm`만 L4가 `RequestPause`로 건다.
@@ -505,15 +510,102 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 
 ---
 
+## I15 연기 값 (연기 계산기 ↔ L2 ↔ L4 → L5) — 새로 (v1.4)
+
+연기는 서버 PC에서 도는 Unity 프로그램(**연기 계산기**, 담당 L5)이 계산한다(D9). 폰은 계산하지 않고, 받은 값으로 그리고 노출량을 셈한다. 계산기와 폰은 서로 직접 붙지 않는다. 서버(L2)가 둘 사이를 넘겨 준다.
+
+**누가 무엇을 정하나**
+
+| 일 | 정하는 곳 |
+| --- | --- |
+| 훈련 시각, 발화 시각, 일시정지, 문 상태, 소화 여부, 화재 단계(`phases_s`) | 폰 (L5 엔진) |
+| 구역마다 연기 짙기, 연기층 높이, 온도 | 연기 계산기 |
+| 노출량(FED), 연기 단서, 뜨거운 문 판단, 이벤트 기록, 평가 | 폰 (L5 엔진). 받은 값으로 지금 규칙 그대로 |
+
+**연결**
+- 계산기는 `/ws/smoke/{device_id}?token=`에 붙는다. 토큰은 `DEVICE_TOKENS` 항목 끝에 `:smoke`를 붙인 것이다(예 `smoke_pc:tok456:smoke`). 다른 종류의 토큰으로는 이 경로에 붙을 수 없고, `smoke` 토큰으로는 `/ws/device/`에 붙을 수 없다.
+- 계산기는 하나다. 새로 붙으면 옛 연결을 대신한다.
+- 폰은 있는 `/ws/device/{device_id}`를 그대로 쓴다.
+- 맵은 계산기가 I4 `GET /maps/{fm}/versions/{v}`로 받는다. 연기 메시지에 맵을 싣지 않는다.
+
+**메시지**
+
+```
+서버 → 계산기
+{ "type": "smoke_prepare", "run_id": "...", "floor_map_id": "fm_3f", "floor_map_version": 4,
+  "scenario_id": "s_...", "state_interval_s": 0.5, "input_timeout_s": 3.0 }
+{ "type": "smoke_stop", "run_id": "..." }                    // run이 끝나거나 취소되거나 닫힘
+
+계산기 → 서버 → 폰
+{ "type": "smoke_ready", "run_id": "...", "ready": true, "reason": null }
+{ "type": "smoke_state", "run_id": "...", "fire_t": 41.5,
+  "zones": { "z_corr_n": {"d": 0.42, "layer_y": 1.31, "temp_c": 48.0}, ... } }
+
+폰 → 서버 → 계산기
+{ "type": "fire_input", "run_id": "...", "fire_t": 41.2 | null, "running": true,
+  "doors": { "e_lab_corr": false, ... }, "extinguished": false }
+```
+
+| 칸 | 뜻 |
+| --- | --- |
+| `fire_t` | 발화부터 잰 초. 일시정지한 시간은 넣지 않는다. 발화 전이면 `null`. `smoke_state`에서는 그 값이 가리키는 시각 |
+| `running` | 훈련이 흐르고 있는가. 일시정지(중단 확인, 추적 상실)와 발화 전에는 `false` |
+| `doors` | 맵의 모든 문(`type: door`)이 엔진에서 열려 있는가. 바뀐 것만이 아니라 **늘 전부** 보낸다 |
+| `extinguished` | 불이 꺼졌는가. 꺼지면 연기를 새로 만들지 않고, 있던 연기는 남긴다 |
+| `d` | 연기 짙기 0~1. 로그의 `zone_d`가 된다(I8) |
+| `layer_y` | 연기층 아래 끝의 높이, 바닥에서 m. 연기가 없으면 천장 높이. 로그의 `layer_y`가 된다 |
+| `temp_c` | 구역 온도. 뜨거운 문 판단(`hot_door_temp_c`)에 쓴다 |
+
+- `zones`에는 그 맵의 모든 구역을 늘 넣는다. 하나라도 없거나 범위를 벗어나면 서버가 그 메시지를 버리고 로그에 남긴다.
+- **`smoke_ready`의 `reason`** (`ready: false`일 때만): `no_calculator`(계산기가 붙어 있지 않음, 서버가 만듦), `preparing`(맵을 읽는 중), `busy`(다른 run을 계산하는 중), `map_failed`(이 맵을 계산할 수 없음. 예: 비스듬한 벽).
+
+**순서**
+1. 폰이 run을 만들면(I12) 서버가 계산기에 `smoke_prepare`를 보낸다. 계산기가 없으면 폰에 바로 `smoke_ready {ready: false, reason: no_calculator}`를 보낸다.
+2. 계산기는 맵을 받아 준비하고 `smoke_ready`를 보낸다. 폰은 `ready: true`를 받아야 착용으로 넘어간다. 엔진의 `Begin()`도 한 번 더 확인한다(I14 `smoke_not_ready`).
+   - `smoke_ready`는 `POST /runs`의 응답보다 먼저 올 수 있다. 폰은 모르는 `run_id`의 마지막 `smoke_ready`를 버리지 말고 들고 있는다.
+3. RUN_START부터 폰이 `fire_input`을 보낸다. **값이 바뀌면 바로**, 바뀌지 않아도 `smoke.input_interval_s`마다 보낸다.
+4. 계산기는 발화 뒤부터 `state_interval_s`마다 `smoke_state`를 보낸다. 발화 전에는 보내지 않고, 폰은 연기가 없는 것으로 본다.
+5. run이 끝나면 서버가 `smoke_stop`을 보낸다. 계산기는 그 run의 상태를 버린다.
+
+**시각 맞추기**
+- 시계의 주인은 폰이다. 계산기는 마지막 `fire_input`의 `fire_t`에 받은 뒤 흐른 시간을 더한 시각까지만 계산한다. 앞서 있으면 기다린다. 뒤로 돌리지 않는다.
+- `running: false`면 그 `fire_t`에서 멈춘다. 그래서 중단 확인이나 추적 상실 중에는 연기도 멈춘다.
+- `input_timeout_s` 동안 `fire_input`이 없으면 멈춘다. 다시 오면 빠르게 계산해 따라잡고, 따라잡은 뒤에 `smoke_state`를 다시 보낸다.
+
+**끊겼을 때**
+- 폰은 새 값이 오지 않으면 **마지막 값을 그대로** 쓴다. 폰이 대신 계산하지 않는다.
+- 발화 뒤 `running: true`인데 `network.lost_abort_s`를 넘게 `smoke_state`가 오지 않으면 L5가 ABORT(system, network)로 끝낸다. 서버 연결이 끊긴 것과 같은 규칙이다(I8).
+- 폰이 다시 붙으면 서버가 마지막 `smoke_ready`와 `smoke_state`를 다시 보내고, 폰은 `fire_input`을 바로 보낸다.
+- 계산기가 다시 붙으면 서버가 진행 중 run의 `smoke_prepare`와 마지막 `fire_input`을 다시 보낸다. 계산기는 처음부터 다시 계산해 따라잡는다. 이때 문이 언제 열렸는지는 알 수 없어 지금 문 상태로 계산한다. 그래서 값이 앞의 것과 조금 다를 수 있다.
+
+**서버가 하는 것과 하지 않는 것**
+- 폰의 메시지는 그 run의 기기가 보낸 것만, 계산기의 메시지는 진행 중 run의 것만 넘긴다. 나머지는 버리고 로그에 남긴다.
+- 값을 고치거나 만들지 않는다. DB에도 저장하지 않는다. 평가에 쓰이는 값은 폰이 이벤트에 남긴다(I8).
+
+**폰 안에서 (C#)**: L4가 `ISmokeSource`를 만들어 `RunContext.Smoke`로 넘긴다. L5는 이것으로 `IFireEngine`을 만든다. `RunContext.Smoke`가 `null`이면(PC 데모, 서버 없는 시험) 지금의 `FireEngine`이 계산한다.
+
+```
+interface ISmokeSource {
+  bool Ready; string NotReadyReason;                    // 마지막 smoke_ready
+  float? FireT;                                         // 마지막 smoke_state의 fire_t. 아직 없으면 null
+  bool TryGet(string zoneId, out ZoneState state);      // 마지막 값. 아직 없으면 false
+  event Action Received;                                // 새 smoke_state가 옴 (메인 스레드)
+  void Send(FireInput input);                           // fire_input
+}
+```
+
+---
+
 ## 계층별 책임
 
 | 계층 | 만드는 경계 | 받는 경계 |
 | --- | --- | --- |
 | L1 맵 제작 | I2, I3 요청, `/maps/draft`·`/maps/editor` 안 코드 | I1, I3 응답, I4 |
-| L2 서버 | I4, I6 `object_used`, I10, I11 응답, I12 응답, I5 응답 | I3, I5, I6 ack, I8, I9, I11, I12 |
+| L2 서버 | I4, I6 `object_used`, I10, I11 응답, I12 응답, I5 응답, I15 `smoke_prepare`·`smoke_stop`과 넘겨 주기 | I3, I5, I6 ack, I8, I9, I11, I12, I15 |
 | L3 IoT 버튼 | I5 | I5 응답 |
-| L4 폰 앱 | I6 ack, I7, I13, I14 호출, I8·I9 전송, I12 요청 | I4, I6, I12 응답, I14 이벤트 |
-| L5 훈련 핵심 | I8, I9, I14 구현 | I7, I13, I14 호출 |
+| L4 폰 앱 | I6 ack, I7, I13, I14 호출, I8·I9 전송, I12 요청, I15 `fire_input` 전송·`ISmokeSource` | I4, I6, I12 응답, I14 이벤트, I15 `smoke_ready`·`smoke_state` |
+| L5 훈련 핵심 | I8, I9, I14 구현, I15 `FireInput` | I7, I13, I14 호출, I15 `ISmokeSource` |
+| L5 연기 계산기 | I15 `smoke_ready`·`smoke_state` | I4, I15 `smoke_prepare`·`smoke_stop`·`fire_input` |
 | L6 웹 화면 | I11 요청 | I4, I10, I11 응답 |
 
 ## 설정 키 (새로)
@@ -539,6 +631,9 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 | `items.spray_from_any_slot` | `Config/runtime.json` | 소화기가 가방에 있어도 분사 | L5 |
 | `doors.open_by`, `doors.crossing.*` | `Config/runtime.json` (`mobile_runtime.json`에서 옮김) | 문 통과 판단 | L5 |
 | `doors.wait.radius_m`, `.hold_s`, `.max_move_m` | `Config/runtime.json` | 문 앞에서 기다림 판단 (v1.3) | L5 |
+| `smoke.state_interval_s`, `smoke.input_timeout_s` | 서버 (`smoke_prepare`로 계산기에 전달) | 연기 값을 보내는 간격, 폰 소식이 없으면 멈추는 시간 (v1.4) | L2, L5 계산기 |
+| `smoke.input_interval_s` | `Config/runtime.json` | `fire_input`을 다시 보내는 간격 (v1.4) | L5 |
+| `smoke.ready_timeout_s` | `Config/mobile_runtime.json` | 착용 전에 계산기 준비를 기다리는 시간 (v1.4) | L4 |
 | `night.*` | `Config/mobile_runtime.json` | 밤 연출 기본값, 카메라 밝기 하한 | L4 |
 | `web.*` | 서버 (`/staff/ui-config`) | 교관 화면 갱신 주기, 경고 기준 | L6 |
 
@@ -712,3 +807,27 @@ enum PauseReason { ..., AbortConfirm, TrackingHold }
 | 5 | 이벤트 모양, 평가 식, 표준 로그 6종의 기대값은 그대로다 | I8, I9 |
 
 **시작값 (제안, 현장에서 재고 조정)**: `doors.wait.radius_m` 1.0, `doors.wait.hold_s` 2.0, `doors.wait.max_move_m` 0.3. 거리만 보면 문으로 걸어가는 학생도 1 m 안에 1초쯤 머물러 확인한 것이 된다. 그래서 거의 멈춰 있는지도 본다.
+
+## v1.4에서 정한 것 (12/29 사용자 결정)
+
+연기는 서버 PC가 계산하고 폰은 받은 값을 그린다(D9). 12/25 디스코드에서 정한 것을 경계로 옮겼다.
+
+| # | 바뀌는 것 | 반영 위치 |
+| --- | --- | --- |
+| 1 | 새 경계 I15: 메시지 5종 `smoke_prepare`, `smoke_stop`, `smoke_ready`, `smoke_state`, `fire_input` | I15 |
+| 2 | 서버가 계산기와 폰 사이를 넘겨 준다. 토큰 종류 `:smoke` | I15, I11 (L2) |
+| 3 | 훈련을 시작하려면 연기 계산기가 준비돼 있어야 한다 | I14 `smoke_not_ready`, I15 (L4, L5) |
+| 4 | 새 값이 `network.lost_abort_s`를 넘게 오지 않으면 중단. 이유는 있는 값 `network`를 쓴다 | I15 (L5) |
+| 5 | PC 데모(v1)와 서버 없는 시험은 지금의 `FireEngine`을 그대로 쓴다. `ref_fire.py`와 화재 튜닝 목표는 PC 데모에만 해당한다 | I15 |
+| 6 | 이벤트 모양, 평가 식, 표준 로그 6종의 기대값은 그대로다 | I8, I9 |
+
+**시작값 (제안, 현장에서 조정)**: `smoke.state_interval_s` 0.5, `smoke.input_interval_s` 1.0, `smoke.input_timeout_s` 3.0, `smoke.ready_timeout_s` 20.
+
+**아직 정하지 않은 것 (사람)**
+
+| # | 문제 | 왜 정해야 하나 |
+| --- | --- | --- |
+| S1 | 짙기의 기준. 계산기 시험판은 "10 m 앞까지 보이는 연기 = 0.3"으로 본다 | 평가가 `zone_d` 0.3 이상을 "짙은 연기"로 센다. 기준이 바뀌면 코·입 보호 점수가 달라진다 |
+| S2 | 불의 세기. 시험판은 의자 하나이고, 예전 모델은 60초 뒤 방 전체다 | 연기가 퍼지는 빠르기가 시나리오 시간과 맞아야 한다. 시험판에서는 세 복도가 거의 같이 어두워져 "남쪽은 오래 안전"이 되지 않는다 |
+| S3 | 출구(계단)의 연기. 예전 모델은 늘 0이고, 시험판은 빠져나가지 않는다 | 출구 앞에서 노출량이 쌓이는지가 달라진다 |
+| S4 | 더 자세한 연기 모양(구역 하나에 값 하나가 아니라 작은 칸마다) | 지금은 방마다 한 값이라 방 안에서 짙기가 고르다. 필요하면 `smoke_state`에 선택 칸을 더한다 |
