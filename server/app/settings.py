@@ -4,6 +4,7 @@ Every number the server uses lives here, not in code.
 """
 from __future__ import annotations
 
+import hmac
 from functools import cached_property
 from pathlib import Path
 from typing import Literal
@@ -47,6 +48,9 @@ class Settings(BaseSettings):
     runs_stale_s: float = Field(default=60, gt=0, allow_inf_nan=False)
     runs_reap_interval_s: float = Field(default=5, gt=0, allow_inf_nan=False)
     runs_activity_flush_s: float = Field(default=10, gt=0, allow_inf_nan=False)
+
+    smoke_state_interval_s: float = Field(default=0.5, gt=0, allow_inf_nan=False)
+    smoke_input_timeout_s: float = Field(default=3.0, gt=0, allow_inf_nan=False)
 
     button_tokens: str = ""
     buttons_debounce_s: float = Field(1, ge=0)
@@ -129,11 +133,27 @@ class Settings(BaseSettings):
             if not pair:
                 continue
             device, sep, token = pair.partition(":")
-            token = token.removesuffix(":web")
+            token = token.removesuffix(":smoke") if token.endswith(":smoke") else token.removesuffix(":web")
             if not sep or not device.strip() or not token.strip():
                 raise ValueError("invalid DEVICE_TOKENS entry")
             out[token.strip()] = device.strip()
         return out
+
+    @cached_property
+    def smoke_tokens(self):
+        return {p.partition(":")[2].strip().removesuffix(":smoke").strip()
+                for p in self.device_tokens.split(",") if p.partition(":")[2].strip().endswith(":smoke")}
+
+    def websocket_allowed(self, device, token, *, smoke=False):
+        return bool(token) and any(
+            hmac.compare_digest(token.encode(), key.encode())
+            for key, owner in self.tokens.items() if owner == device and (key in self.smoke_tokens) == smoke
+        )
+
+    @cached_property
+    def smoke_devices(self):
+        return {p.partition(":")[0].strip() for p in self.device_tokens.split(",")
+                if p.partition(":")[2].strip().endswith(":smoke")}
 
     @cached_property
     def web_devices(self):
