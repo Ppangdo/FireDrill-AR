@@ -34,7 +34,7 @@
     "session": { "type": "string", "minLength": 1, "description": "Local start time yyyyMMdd-HHmmss (-2, -3, ... when that file already exists); also the file name." },
     "seq": { "type": "integer", "minimum": 1, "description": "1, 2, 3, ... in file order." },
     "t_s": { "$ref": "#/$defs/nonneg", "description": "Seconds since the app started (monotonic)." },
-    "type": { "enum": ["session", "track", "align", "confirm", "reject", "wear", "flow", "sample", "jump", "mark", "lens_fit", "abort", "phase", "net"] },
+    "type": { "enum": ["session", "track", "align", "confirm", "reject", "wear", "flow", "sample", "jump", "mark", "lens_fit", "abort", "phase", "net", "door_error"] },
     "data": { "type": "object" }
   },
   "allOf": [
@@ -145,6 +145,17 @@
       "then": { "properties": { "data": { "required": ["from", "to"], "additionalProperties": false,
         "description": "Screen of the phone app (L4 4.2 PhoneState). Never with the student number.",
         "properties": { "from": { "$ref": "#/$defs/phone_state" }, "to": { "$ref": "#/$defs/phone_state" } } } } }
+    },
+    {
+      "if": { "properties": { "type": { "const": "door_error" } } },
+      "then": { "properties": { "data": { "required": ["alignment", "target", "point", "error_cm", "near_anchor"], "additionalProperties": false,
+        "properties": {
+          "alignment": { "type": "integer", "minimum": 1 },
+          "target": { "type": "string", "pattern": "^e_" },
+          "point": { "enum": ["jamb_left", "jamb_right", "top_left", "top_right", "handle"] },
+          "error_cm": { "$ref": "#/$defs/nonneg", "description": "Distance from the map's point to the aimed real point (L4 4.10)." },
+          "near_anchor": { "type": "boolean", "description": "Door closer to A or B than alignment.min_anchor_to_door_m." }
+        } } } }
     },
     {
       "if": { "properties": { "type": { "const": "net" } } },

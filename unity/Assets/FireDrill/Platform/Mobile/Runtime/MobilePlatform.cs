@@ -353,7 +353,7 @@ namespace FireDrill.Platform.Mobile
 
         /// <summary>After Update, so the doors follow this frame's head. Hidden while outlines are compared with the real frames.</summary>
         private void LateUpdate() =>
-            _arDoors?.Update(_space.Aligned && !_outlines.activeSelf && !_walkCheck, _space.Ready ? _head : (Vec3?)null);
+            _arDoors?.Update(_space.Aligned && !_outlines.activeSelf && !_walkCheck && !_doorErrors, _space.Ready ? _head : (Vec3?)null);
 
         /// <param name="why">Reason for the log and diag file (English, stable).</param>
         /// <param name="shown">The same reason in words for the screen.</param>

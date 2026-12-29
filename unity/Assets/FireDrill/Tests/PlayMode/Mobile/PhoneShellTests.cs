@@ -379,6 +379,45 @@ namespace FireDrill.Tests.Mobile
             Assert.AreEqual(PhoneState.Menu, Shell.State);
             Assert.AreEqual(FlowState.Calibration, _boot.Flow.State);
 
+            // Door positions: in the hand, on the same alignment. The ray stands for the crosshair.
+            Shell.StartCheck(PhoneShell.Check.Doors);
+            Assert.AreEqual(PhoneState.FieldCheck, Shell.State);
+            Assert.IsFalse(_mobile.Wearing);
+            yield return null;
+            var root = _boot.Building.transform;
+            Ray At(Vector3 local)
+            {
+                var from = root.TransformPoint(new Vector3(local.x + 0.7f, 1.4f, local.z + 0.9f));
+                return new Ray(from, root.TransformPoint(local) - from);
+            }
+            var door = Shell.Doors.Door;
+            Assert.IsNotNull(door, "the nearest door is chosen");
+            var jamb = new Vector3(door.JambLeft.X + 0.1f, 0, door.JambLeft.Z);
+            Shell.MeasureDoor(new Ray(root.TransformPoint(jamb) + Vector3.up, Vector3.up)); // looks at the ceiling
+            Assert.AreEqual(0, Shell.Doors.Marks.Count);
+            StringAssert.Contains("바닥", Shell.Message);
+            Shell.MeasureDoor(At(jamb));
+            Assert.AreEqual(10f, Shell.Doors.Marks.Single().ErrorCm, 0.2f);
+            Shell.MeasureDoor(At(new Vector3(door.JambRight.X, 0, door.JambRight.Z)));
+            Shell.MeasureDoor(At(new Vector3(door.JambLeft.X, door.TopY.Value, door.JambLeft.Z)));
+            Assert.AreEqual(3, Shell.Doors.Marks.Count);
+            Assert.AreEqual(0f, Shell.Doors.Marks[2].ErrorCm, 0.2f, "on the door's plane");
+            Assert.IsTrue(File.Exists(Shell.Doors.Path));
+            Shell.EndDoors();
+            Assert.AreEqual(PhoneState.Menu, Shell.State);
+
+            // A lost alignment brings A and B, then the check again with a new file.
+            string firstFile = Shell.Doors.Path;
+            Shell.StartCheck(PhoneShell.Check.Doors);
+            Assert.AreEqual(3, Shell.Doors.Marks.Count, "same alignment, same file");
+            _mobile.DropAlignment();
+            yield return null;
+            yield return Align();
+            Assert.AreEqual(PhoneState.FieldCheck, Shell.State);
+            Assert.AreEqual(0, Shell.Doors.Marks.Count);
+            Shell.EndDoors();
+            Assert.AreNotEqual("", firstFile);
+
             Shell.StartCheck(PhoneShell.Check.Lens);
             Assert.IsTrue(_mobile.LensTuning.Active);
             _mobile.LensTuning.End(false);

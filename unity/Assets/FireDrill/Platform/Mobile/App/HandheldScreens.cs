@@ -15,13 +15,16 @@ namespace FireDrill.Platform.Mobile.App
         public HandheldScreens(PhoneShell shell) => _shell = shell;
 
         float Scale(float height) => Mathf.Max(1f, height / _shell.Config.Handheld.GuiReferenceHeight);
+        const float DoorBarH = 90; // the row of buttons of the door position check
         static Rect MenuRect(float w, float h) => new Rect(w - 170, h - 80, 150, 60);
 
         /// <summary>A floor tap must not go through the menu button of the alignment screen.</summary>
         public bool OnButton(Vector2 gui)
         {
             float scale = Scale(Screen.height);
-            return _shell.State == PhoneState.Align && MenuRect(Screen.width / scale, Screen.height / scale).Contains(gui);
+            float w = Screen.width / scale, h = Screen.height / scale;
+            if (_shell.DoorsOn) return gui.y > h - DoorBarH;
+            return _shell.State == PhoneState.Align && MenuRect(w, h).Contains(gui);
         }
 
         /// <param name="width">Screen size in pixels.</param>
@@ -40,6 +43,7 @@ namespace FireDrill.Platform.Mobile.App
                 case PhoneState.Student: Student(w, h); break;
                 case PhoneState.Reserve: Reserve(w, h); break;
                 case PhoneState.Result: Result(w, h); break;
+                case PhoneState.FieldCheck: if (_shell.DoorsOn) Doors(w, h); break;
             }
             GUI.matrix = matrix;
         }
@@ -77,10 +81,46 @@ namespace FireDrill.Platform.Mobile.App
             GUI.enabled = _shell.Aligned;
             if (GUI.Button(new Rect(40 + bw, 232, bw, 110), "다시 정렬")) _shell.Realign();
             GUI.enabled = true;
-            float sw = (w - 80) / 3;
+            float sw = (w - 100) / 4;
             if (GUI.Button(new Rect(20, 360, sw, 80), "현장 확인\n보행 정확도")) _shell.StartCheck(PhoneShell.Check.Walk);
             if (GUI.Button(new Rect(40 + sw, 360, sw, 80), "현장 확인\n케이스 렌즈 조정")) _shell.StartCheck(PhoneShell.Check.Lens);
-            if (GUI.Button(new Rect(60 + 2 * sw, 360, sw, 80), "맵 바꾸기")) _shell.ChangeMap();
+            if (GUI.Button(new Rect(60 + 2 * sw, 360, sw, 80), "현장 확인\n문 위치 검사")) _shell.StartCheck(PhoneShell.Check.Doors);
+            if (GUI.Button(new Rect(80 + 3 * sw, 360, sw, 80), "맵 바꾸기")) _shell.ChangeMap();
+        }
+
+        /// <summary>Door positions: the camera stays visible, a crosshair, one line on top and the buttons below.</summary>
+        void Doors(float w, float h)
+        {
+            var check = _shell.Doors;
+            string text;
+            if (check.Door == null) text = "이 맵에는 문이 없습니다.";
+            else
+            {
+                text = $"문: {check.Name(check.Door)}";
+                if (check.NearAnchor(check.Door)) text += "  (A·B와 가까워 전체 평균에서 뺍니다)";
+                text += check.Next.HasValue ? $"\n실제 {FloorMapLabels.Of(check.Next.Value)}에 + 를 맞추고 화면을 누르세요"
+                    : check.MeanCm(check.Door.Id) is float door ? $"\n이 문 평균 {door:F1} cm" : "\n잰 점이 없습니다.";
+            }
+            if (_shell.Message.Length > 0) text += "\n" + _shell.Message;
+            if (check.MeanCm() is float all) text += $"\n전체 평균 {all:F1} cm";
+            GUI.Box(new Rect(10, 10, w - 20, 92), text);
+
+            if (check.Next.HasValue)
+            {
+                var colour = GUI.color;
+                GUI.color = Color.yellow;
+                GUI.DrawTexture(new Rect(w / 2 - 24, h / 2 - 1, 48, 2), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(w / 2 - 1, h / 2 - 24, 2, 48), Texture2D.whiteTexture);
+                GUI.color = colour;
+            }
+            float bw = (w - 100) / 4, y = h - DoorBarH + 10;
+            if (GUI.Button(new Rect(20, y, bw, 70), "메뉴")) _shell.EndDoors();
+            GUI.enabled = check.Door != null;
+            if (GUI.Button(new Rect(40 + bw, y, bw, 70), "이 문 다시")) check.Choose(check.Door);
+            if (GUI.Button(new Rect(60 + 2 * bw, y, bw, 70), "다음 문")) check.ChooseNext();
+            GUI.enabled = check.Next.HasValue;
+            if (GUI.Button(new Rect(80 + 3 * bw, y, bw, 70), "이 점 건너뛰기")) check.Skip();
+            GUI.enabled = true;
         }
 
         void Student(float w, float h)
