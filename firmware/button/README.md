@@ -15,7 +15,7 @@ XIAO ESP32C3 후보용이다. 보드, 핀, 저항, 배터리 곡선, 절전 전�
 
 ## 올리기와 설정
 
-저장소 루트 기준이다. CI의 FireDrillButton 산출물에서 `FireDrillButton.merged.bin`을 꺼낸다. 별도 빌드는 esp32 3.2.1과 ArduinoJson 7.4.2가 있는 환경에서 `python firmware/button/tools/build.py`로 한다. 파일명과 기본 파티션 배치는 **첫 CI 빌드 확인 전**이다.
+저장소 루트 기준이다. CI의 FireDrillButton 산출물에서 `FireDrillButton.merged.bin`을 꺼낸다. 별도 빌드는 esp32 3.2.1과 ArduinoJson 7.4.2가 있는 환경에서 `python firmware/button/tools/build.py`로 한다.
 
 1. USB 데이터 케이블로 연결한다. 아래 예의 COM5와 파일 경로를 맞춘다. 도구는 병합 이미지의 0x9000~0xDFFF NVS를 보존하며 다른 배치는 거부한다. 전체 지우기를 하면 부팅 번호가 사라지므로 기존 ID를 재사용하지 않는다.
 2. `firmware/button/config/site.example.json`을 같은 폴더의 `site.local.json`으로 복사한다. 닫힌 2.4 GHz WPA2 망, 격리 해제, 서버 고정 주소(끝에 / 없음)를 쓴다. DHCP면 IP 세 칸은 비운다. `server/.env`의 BUTTON_TOKENS에 해당 ID가 있어야 한다. HTTP는 평문이다.

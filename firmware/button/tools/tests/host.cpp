@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
     assert(choose(false,true,Pattern::Accepted,true)==Pattern::Held);
     assert(infoLine("btn_a",7,"http://test","wifi",53,"test-abcd") ==
            std::string("ok btn_a ") + FW + " 7 http://test wifi 53 ****abcd");
-    assert(infoLine("btn_a",7,"http://test","wifi",53,"abcd").find("abcd")==std::string::npos);
+    assert(infoLine("btn_a",7,"http://test","wifi",53,"wxyz").find("wxyz")==std::string::npos);
     assert(classify(200,false)==Result::Retry);
     Queue small(2);
     assert(small.push({1,0,0}) && small.push({2,0,0}) && !small.push({3,0,0}));
