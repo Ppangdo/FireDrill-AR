@@ -6,3 +6,6 @@
 /* Walk accuracy check (SPEC_MOBILE 4.6): low and small, so the door outlines in the middle of the view stay visible. */
 .wear-prompt--low { top: auto; bottom: 6%; left: 22%; right: 22%; padding: 8px 14px; }
 .wear-prompt--low .wear-prompt-text { font-size: 20px; }
+/* Phone app: a link is down while the run goes on (L4 4.11). */
+.wear-corner { position: absolute; top: 6%; right: 14%; padding: 4px 10px; font-size: 18px; color: rgb(255, 200, 80);
+               background-color: rgba(0, 0, 0, 0.6); border-radius: 6px; }

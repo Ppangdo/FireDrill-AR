@@ -119,7 +119,7 @@ namespace FireDrill.Platform.Mobile
 
         /// <summary>Aligned, standing height measured and, worn, every wearing check passed with the phone in the case.
         /// Never in the walk check (MobilePlatform.Diag.cs): no training run follows it.</summary>
-        public bool CalibrationDone => !_walkCheck && _space.Ready && _standing.Done &&
+        public bool CalibrationDone => Shell == null && !_walkCheck && _space.Ready && _standing.Done &&
                                        (!_wearable || (Wearing && WearStep == WearStep.Done));
         public string ParticipantCode => _cfg.ParticipantCode;
         public Func<string, bool> IsDoorOpen { private get; set; }
@@ -160,6 +160,7 @@ namespace FireDrill.Platform.Mobile
             BuildVolumeAbort();
             InitWearable(ctx);
             InitDiag(ctx);
+            InitShell(ctx);
         }
 
         /// <summary>AR Session and XR Origin made at run time (no hand-made scenes, 명세서 16.2). The camera stays
@@ -305,7 +306,7 @@ namespace FireDrill.Platform.Mobile
             UpdateEnd();
             UpdateCaseTouch();
             UpdateWearUi();
-            if (_cfg.Handheld.TouchControls && !Wearing) UpdateAbortButton();
+            if (TouchControls && !Wearing) UpdateAbortButton();
             if (!SessionTracking)
             {
                 if (_space.Tracking)
@@ -325,7 +326,7 @@ namespace FireDrill.Platform.Mobile
 
             if (!_space.Ready)
             {
-                if (_align.State == AlignmentState.None && !Wearing) HandleAlignmentTouch();
+                if (_align.State == AlignmentState.None && !Wearing && AlignmentTouch) HandleAlignmentTouch();
                 return;
             }
             if (!_space.TryReadHead(out var pose, out long stamp)) return;
@@ -347,7 +348,7 @@ namespace FireDrill.Platform.Mobile
                 Debug.Log($"[FireDrill] mobile door crossing {crossing.Value}");
                 IntentRaised?.Invoke(new Intent(IntentKind.ToggleDoor, crossing.Value.EdgeId));
             }
-            if (_cfg.Handheld.TouchControls && !Wearing) HandleWorldTouch();
+            if (TouchControls && !Wearing) HandleWorldTouch();
         }
 
         /// <summary>After Update, so the doors follow this frame's head. Hidden while outlines are compared with the real frames.</summary>
@@ -498,8 +499,9 @@ namespace FireDrill.Platform.Mobile
         private bool OnButton(Vector2 screen)
         {
             var gui = new Vector2(screen.x, Screen.height - screen.y) / GuiScale;
+            if (Shell != null) return Shell.OnButton(gui);
             if (OnWearButton(gui)) return true;
-            if (!_cfg.Handheld.TouchControls) return false;
+            if (!TouchControls) return false;
             return TowelRect.Contains(gui) || DropRect.Contains(gui) || Bag1Rect.Contains(gui) || Bag2Rect.Contains(gui) ||
                    AbortRect.Contains(gui);
         }
@@ -563,6 +565,7 @@ namespace FireDrill.Platform.Mobile
 
         private void OnGUI()
         {
+            if (Shell != null && Shell.State != App.PhoneState.Align) return; // the app shell draws its own screens
             if (Wearing) return; // IMGUI is the instructor's (handheld) view: it would draw across both lenses unwarped
             float scale = GuiScale;
             var matrix = GUI.matrix;
@@ -586,9 +589,9 @@ namespace FireDrill.Platform.Mobile
                         prompt + (note.Length > 0 ? "\n" + note : "") + (string.IsNullOrEmpty(_feedback) ? "" : "\n" + _feedback));
                 if (!_space.Aligned) DrawGuidePhoto(new Rect(10, 120, 240, 180));
             }
-            if (_space.Ready && _wearable) DrawWearAgainButton();
+            if (_space.Ready && _wearable && Shell == null) DrawWearAgainButton();
             if (_walkCheck) DrawWalkCheck(w);
-            if (_cfg.Handheld.TouchControls) DrawHandheldButtons();
+            if (TouchControls) DrawHandheldButtons();
             GUI.matrix = matrix;
             if (_align.State == AlignmentState.None && SessionTracking)
             {

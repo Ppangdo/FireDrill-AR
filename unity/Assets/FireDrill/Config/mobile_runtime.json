@@ -26,6 +26,12 @@
   "tracking": {
     "max_regain_jump_m": 0.5
   },
+  "smoke": {
+    "ready_timeout_s": 20.0
+  },
+  "device": {
+    "min_battery_pct": 20
+  },
   "end": {
     "touch_unlock_s": 3.0
   },
