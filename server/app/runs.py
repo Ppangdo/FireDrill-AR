@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from sqlmodel import Session, func, select
 
 from . import schemas as api
+from .smoke import SmokeRelay
 from .clock import Clock
 from .db import Building, EvaluationRow, EventRow, FloorMapVersion, Run, TrainingSession
 from .settings import CANCEL_REASON_MAX, CONFIG_DIR
@@ -41,6 +42,7 @@ class RunManager:
         self.clock = clock or Clock()
         self.lock = threading.Lock()
         self.pending = {}
+        self.smoke = SmokeRelay(self)
         self.last_flush = self.clock.now()
 
         def config(name):
@@ -66,6 +68,13 @@ class RunManager:
             yield s
             if s.in_transaction():
                 s.commit()
+            # Enqueue in commit order while writers are serialized. No socket I/O here.
+            for callback, arg in s.info.get("smoke", ()):
+                self.smoke.loop.call_soon_threadsafe(callback, arg)
+
+    def fire_activity(self, rid, now):
+        with self.lock:
+            self.pending[rid] = max(now, self.pending.get(rid, now))
 
     def touch(self, run):
         if run.active_floor_map_id:
@@ -75,7 +84,9 @@ class RunManager:
         saved = utc(run.last_activity_at or run.started_at)
         return max(saved, self.pending.get(run.id, saved))
 
-    def end(self, run, state, by=None):
+    def end(self, s, run, state, by=None):
+        if run.active_floor_map_id:
+            s.info.setdefault("smoke", []).append((self.smoke.stop, run.id))
         run.last_activity_at = self.latest(run)
         run.state, run.closed_by = state, by
         run.ended_at = self.clock.now()
@@ -108,13 +119,22 @@ class RunManager:
             for run in s.exec(active()):
                 last = self.latest(run)
                 if reap and (now - last).total_seconds() > self.settings.runs_stale_s:
-                    self.end(run, "closed", "stale")
+                    self.end(s, run, "closed", "stale")
                 elif flush and run.id in self.pending:
                     run.last_activity_at = last
             if flush:
                 s.commit()
                 self.pending.clear()
                 self.last_flush = now
+
+    def restore_smoke(self):
+        with Session(self.engine) as s:
+            entries = []
+            for run in s.exec(active()):
+                owner = s.get(TrainingSession, run.session_id)
+                version = s.get(FloorMapVersion, (owner.floor_map_id, owner.floor_map_version))
+                entries.append(self.smoke.entry(run.id, owner, run.scenario_id, version.bundle))
+            return entries
 
     async def periodic(self, interval, reap):
         while True:
@@ -126,7 +146,11 @@ class RunManager:
 
     @asynccontextmanager
     async def lifespan(self, app):
+        self.smoke.loop = asyncio.get_running_loop()
+        self.smoke.entries.clear()
         await asyncio.to_thread(self.sweep)
+        for entry in await asyncio.to_thread(self.restore_smoke):
+            self.smoke.start(entry)
         tasks = [asyncio.create_task(self.periodic(self.settings.runs_reap_interval_s, True)),
                  asyncio.create_task(self.periodic(self.settings.runs_activity_flush_s, False))]
         try:
@@ -197,7 +221,7 @@ def router(manager, device_token, get_run, same_run, ApiError):
                 if not any(sc["id"] == body.scenario_id for sc in version.bundle["scenarios"]):
                     raise ApiError(422, "scenario_id not in map version")
                 for old in s.exec(for_device(device)):
-                    manager.end(old, "closed", "replaced")
+                    manager.end(s, old, "closed", "replaced")
                 s.flush()
                 other = s.exec(active().where(Run.active_floor_map_id == key)).first()
                 if other:
@@ -208,6 +232,9 @@ def router(manager, device_token, get_run, same_run, ApiError):
                     error = api.ErrorBody(code="map_busy", message=f"{key} is in use")
                     return JSONResponse(api.MapBusyResponse(error=error, busy=busy).model_dump(), 409)
             rid = uuid.uuid4()
+            if key:
+                entry = manager.smoke.entry(str(rid), session, body.scenario_id, version.bundle)
+                s.info.setdefault("smoke", []).append((manager.smoke.start, entry))
             now = manager.clock.now()
             s.add(Run(id=str(rid), session_id=sid, scenario_id=body.scenario_id, attempt=body.attempt,
                       state="active", active_floor_map_id=key, started_at=now, last_activity_at=now))
@@ -224,7 +251,7 @@ def router(manager, device_token, get_run, same_run, ApiError):
             if run.state != "active" or s.exec(select(EventRow.seq).where(
                     EventRow.run_id == rid, EventRow.type == "RUN_START")).first() is not None:
                 return conflict("run_not_cancellable")
-            manager.end(run, "cancelled")
+            manager.end(s, run, "cancelled")
             run.cancel_reason = body.reason
         return api.OkResponse()
 
@@ -245,7 +272,7 @@ def router(manager, device_token, get_run, same_run, ApiError):
             run = get_run(s, rid)
             if run.state != "active":
                 return conflict("run_not_active")
-            manager.end(run, "closed", "staff")
+            manager.end(s, run, "closed", "staff")
             return s.get(TrainingSession, run.session_id).device
 
     @app.post("/runs/{rid}/events", response_model=api.PostEventsResponse)
@@ -292,7 +319,7 @@ def router(manager, device_token, get_run, same_run, ApiError):
             run.outcome = body.outcome
             if run.state == "active":
                 manager.touch(run)
-                manager.end(run, "finished")
+                manager.end(s, run, "finished")
             row = s.get(EvaluationRow, rid) or EvaluationRow(run_id=rid, outcome=ev.outcome, total_pct=0,
                                                              elapsed_s=0)
             row.outcome, row.total_pct, row.elapsed_s = ev.outcome, ev.total_pct, ev.elapsed_s

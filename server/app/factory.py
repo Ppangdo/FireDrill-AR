@@ -18,7 +18,6 @@ from fastapi import Depends, FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
-from pydantic import ValidationError
 from sqlmodel import Session, select
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -64,6 +63,8 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
 
     manager = runs.RunManager(engine, settings, clock)
     app = FastAPI(title="FireDrill-AR server", version="2", lifespan=manager.lifespan)
+    smoke = manager.smoke
+    app.websocket("/ws/smoke/{device_id}")(smoke.websocket)
     app.state.runs = manager
     app.state.settings, app.state.engine, app.state.relay, app.state.hub = settings, engine, relay, hub
 
@@ -174,12 +175,12 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
         known = list(settings.tokens.values())
         # Preserve the exact PC-only response until v2 is configured or used.
         with Session(engine) as s:
-            if (not settings.buttons and not settings.web_devices
+            if (not settings.buttons and not settings.web_devices and not settings.smoke_devices
                     and not any(st.status and st.status.phase for st in list(hub.states.values()))
                     and not s.exec(select(FloorMap.floor_map_id).limit(1)).first()):
                 return {"schema_version": 1, "devices": hub.snapshot(known)}
         return api.StaffDevicesResponse(schema_version=1, server_time=manager.clock.now().isoformat(),
-                                        devices=hub.snapshot(known, settings.web_devices)).model_dump(
+                                        devices=smoke.snapshot(hub.snapshot(known, settings.web_devices))).model_dump(
                                             exclude_unset=True)
 
     @app.post("/staff/abort/{device_id}", response_model=api.OkResponse, dependencies=auth)
@@ -197,19 +198,24 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
     @app.websocket("/ws/device/{device_id}")
     async def device_ws(ws: WebSocket, device_id: str):
         token = ws.query_params.get("token") or ws.headers.get("x-device-token")
-        if not token or not any(hmac.compare_digest(token.encode(), key.encode())
-                                for key, device in settings.tokens.items() if device == device_id):
+        if not settings.websocket_allowed(device_id, token):
             await ws.close(code=1008, reason="bad_token")
             return
         await ws.accept()
         conn = hub.attach(device_id, ws)
+        smoke.attach(device_id, conn)
         pinger = asyncio.create_task(hub.ping_loop(conn, settings.ws_ping_interval_s))
         try:
             while True:
-                raw = await ws.receive_text()
+                frame = await ws.receive()
+                if frame["type"] == "websocket.disconnect":
+                    break
+                raw = frame.get("text") or ""
                 try:
                     msg = json.loads(raw)
-                    if isinstance(msg, dict) and msg.get("type") == "object_used_ack":
+                    if isinstance(msg, dict) and msg.get("type") == "fire_input":
+                        await smoke.input(device_id, conn, api.WsFireInput.model_validate(msg, strict=True))
+                    elif isinstance(msg, dict) and msg.get("type") == "object_used_ack":
                         await signals.ack(device_id, api.WsObjectUsedAck.model_validate(msg))
                     elif isinstance(msg, dict) and msg.get("type") == "status":
                         status = api.WsStatus.model_validate(msg)
@@ -217,11 +223,14 @@ def create_app(settings: Settings | None = None, llm_backend: LlmBackend | None 
                         hub.update(device_id, status)
                         if closed:
                             await conn.send(api.WsAbort(by="system", reason="network").model_dump())
-                except (json.JSONDecodeError, ValidationError):
-                    log.info("ignored bad ws message from %s", device_id)
+                    else:
+                        smoke.invalid(device_id)
+                except (ValueError, RecursionError):
+                    smoke.invalid(device_id)
         except WebSocketDisconnect:
             pass
         finally:
+            smoke.detach(device_id, conn)
             pinger.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await pinger
