@@ -3,16 +3,46 @@
 다른 AI(ChatGPT/Codex 등)나 새 팀원이 이 저장소만 보고 이어서 작업할 수 있도록 정리한 문서다.
 지침은 `AGENTS.md`, v2 명세는 `docs/v2/`(README → INTERFACES → 계층 명세서), 팀 분담은 `docs/v2/TEAM.md`, 계약은 `contracts/README.md`.
 
-## v2 현재 상태 (2026-12-13)
+## v2 현재 상태 (2026-12-30)
 
-- **기준 브랜치 `v2/main`**: `codex/mobile-foundation`(v2 문서, 폰 코드)에 `main`(PC 데모 #9·#10)을 합쳐 12/13에 만들었다. 모든 v2 작업 브랜치는 여기서 따고 여기로 PR한다. PR #11(`stage8/polish`: Quest 2 OpenXR 설정, PC 손잡이·조준 수정)은 넣지 않았다. Quest 설정이 폰 XR 설정과 섞일 수 있어서 따로 정한다.
-- **v2 명세**: `docs/v2/` 확정안 v1.2(12/17). 팀 승인은 아직이다. 그래도 v2 작업은 `docs/v2/`를 따른다(`AGENTS.md` "단일 기준 (v2)").
-- **0단계(계약 고정, D)**: 아직 `v2/main`에 없다. 들어오기 전에는 경계 코드를 만들지 않는다(`AGENTS.md`).
-- **계층별 진행**:
-  - L4 폰(C): 1단계(12/08 착용 실패 고치기)를 `v2/c-phone`에 끝냈다. 기록(인수인계 항목, `docs/mobile/notes/field-check-v2-stage1.md`)은 `v2/c-phone`에 있고, 그 브랜치가 PR로 들어오면 여기에도 생긴다. 다음은 D와 I14 껍데기 고정 → 앱 셸이다(0단계 뒤).
-  - L2·L3 버튼(A): `stage8/l2-l3-iot-buttons`(PR #12, draft)는 v2 문서 없이 v1 `stage8/polish`에서 만들어져 I5·I6과 경로·칸이 다르다(`/iot/buttons/…`, `boot_id`, `ack_id`, `accepted` bool 등). 합치지 않는다. 0단계 뒤 `v2/main`에서 딴 `v2/a-server`·`v2/a-button`에서 다시 맞춘다.
-  - L1·L6(B), L5(D): 원격에 v2 작업 브랜치가 아직 없다.
-- **PR 규칙**: `.github/pull_request_template.md`, `.github/CODEOWNERS`(경계 파일 리뷰 담당). 강제는 GitHub의 `v2/main` 브랜치 보호에서 켠다.
+- **기준 브랜치 `v2/main`**. 모든 v2 작업은 여기서 따고 여기로 PR한다. `main`은 PC 데모(v1) 기록이다. PR #11(Quest 2 설정, PC 손잡이·조준 수정)은 `main`용이라 넣지 않았다. PR #12·#18은 합치지 않는다(참고만).
+- **경계**: `docs/v2/INTERFACES.md` v1.4. 계약 코드(0단계)는 들어와 있다. 연기는 서버 PC의 연기 계산기가 계산하고 폰은 받아서 그린다(I15, D9).
+- **일 묶음**은 `docs/v2/WORK_SPLIT.md` 3절 번호다.
+
+| 묶음 | 상태 |
+| --- | --- |
+| 02 폰 1단계, 05 훈련 수명, 06 맵 서버, 08 세션·run, 09 폰 맵 내려받기·정렬 | 병합 |
+| 10 버튼 서버, 10s 연기 값 중계, 11 폰 앱 셸, 12 버튼 펌웨어 | 병합. 펌웨어는 CI에서 빌드만 했고 보드에 올려 보지 않았다 |
+| 14 웹 맵 편집기, 15 레포트 API·재평가, 16 교관·레포트 화면 | 병합 |
+| 07 버튼 의도·문 확인·C# 평가, 연기 계산기 | L5 담당이 진행. 아직 들어오지 않았다 |
+| 13 폰이 버튼 신호를 훈련에 반영 | 07 뒤 |
+| 17 실제 스캔 변환기 | 실제 스캔 파일이 있어야 한다 |
+| 18 현장 확인 | 사람 |
+
+- **07이 들어오기 전의 한계**
+  - 폰은 받은 연기 값을 훈련에 아직 쓰지 않는다(`RunContext.Smoke`를 엔진이 읽지 않는다). 버튼 신호도 훈련에 반영되지 않는다.
+  - 새로 한 훈련은 레포트에 "서버 재계산과 다름"이 뜰 수 있다. 서버는 새 평가 기준(`ref_eval.py`)을 쓰고 폰은 이전 기준을 쓴다.
+- **내려받은 맵으로 훈련을 시작하려면 연기 계산기가 연결돼 있어야 한다.** 진짜 계산기가 없는 동안은 `scripts/fake_smoke.py`를 켠다.
+- **가끔 실패하는 시험**: PlayMode `FireDemoTests.FailPlay_MatchesExpectedGrades`의 `evac_delay`(12/29에 전체 실행에서 1번 실패, 따로 돌리면 통과). 시연 동선이 승강기로 꺾기 전에 방문 쪽으로 약 5초 걷는데 `window_s`도 5초라, 위치 기록 시각이 조금 밀리면 "대피 시작"으로 잡힌다. 평가 기준이나 시연 동선을 바꾸는 일이라 사람이 정한다.
+- **실물로 확인하지 못한 것**: S26에서 새 앱, 실제 버튼 보드, 현장 Wi-Fi, 진짜 연기 계산기, 실제 스캔 파일.
+
+### 장비 없이 전체 이어 보기
+
+저장소 루트에서 터미널을 나눠 순서대로 켠다. 토큰은 `server/.env`에 넣은 값이고, 교관 화면과 계산기의 토큰에는 끝에 종류를 붙인다.
+
+```
+DEVICE_TOKENS=phone_1:<폰 토큰>,staff:<교관 토큰>:web,smoke_pc:<계산기 토큰>:smoke
+BUTTON_TOKENS=btn_1:<버튼 토큰>
+```
+
+1. 서버: `AGENTS.md` "서버 실행"
+2. 맵: `http://127.0.0.1:8000/maps/editor?token=<교관 토큰>`에서 그려서 저장한다. 맵 ID를 적어 둔다.
+3. 연기 계산기 흉내: `uv run --project server python scripts/fake_smoke.py --server http://127.0.0.1:8000 --device smoke_pc --token <계산기 토큰>`
+4. 폰 흉내: `uv run --project server python scripts/fake_phone.py --server http://127.0.0.1:8000 --device phone_1 --token <폰 토큰> --map <맵 ID> --participant 2-3-7 --smoke`
+5. 교관 화면: `http://127.0.0.1:8000/staff?token=<교관 토큰>`에서 `btn_1`의 짝을 정한다.
+6. 버튼 흉내: `uv run --project server python scripts/fake_button.py --server http://127.0.0.1:8000 --button btn_1 --token <버튼 토큰> --heartbeat`
+
+교관 화면의 "최근 조작"에 "반영됨"이 나오면 버튼 → 서버 → 폰 → 응답이 이어진 것이다. 폰 흉내는 평가를 만들지 않으므로 레포트에는 점수가 없다.
 
 아래는 v1(PC 데모)과 v2 전환 전 폰 작업의 기록이다.
 
