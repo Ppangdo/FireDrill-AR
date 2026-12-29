@@ -60,13 +60,21 @@ namespace FireDrill.Tests.Mobile
                 ["schema_version"] = 1, ["name"] = name, ["floor_map"] = map, ["files"] = new JArray("a.jpg"),
                 ["scenarios"] = new JArray(Json("unity/Assets/FireDrill/Config/scenario.json")),
             };
+            return await Send(url, bundle, photo);
+        }
+
+        private static async Task<string> Send(string url, JObject bundle, byte[] photo = null)
+        {
             using (var http = new HttpClient())
             using (var form = new MultipartFormDataContent())
             {
                 form.Add(new StringContent(bundle.ToString(), Encoding.UTF8, "application/json"), "\"bundle\"");
-                var file = new ByteArrayContent(photo);
-                file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
-                form.Add(file, "\"files\"", "\"a.jpg\"");
+                if (photo != null)
+                {
+                    var file = new ByteArrayContent(photo);
+                    file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/jpeg");
+                    form.Add(file, "\"files\"", "\"a.jpg\"");
+                }
                 http.DefaultRequestHeaders.Add("X-Device-Token", TestServer.Token);
                 var response = await http.PostAsync(url + "/maps", form);
                 var text = await response.Content.ReadAsStringAsync();
@@ -141,22 +149,66 @@ namespace FireDrill.Tests.Mobile
                 StringAssert.Contains("404", catalog.Message);
             }
 
+            BundleFloorMapSource source = null;
+            var boot = LaunchWithoutServer(Id, s => source = s);
+            source.Guide(false, out var note, out var path);
+            Assert.AreEqual("A 모서리", note);
+            CollectionAssert.AreEqual(photo, File.ReadAllBytes(path));
+            yield return AlignAndStand(boot, source);
+        }
+
+        /// <summary>L1 → L4: what the web editor uploads. A and B are not along an axis and there is no tutorial.</summary>
+        [UnityTest]
+        public IEnumerator EditorMap_IsDownloaded_Aligned_AndBurns()
+        {
+            _root = Path.Combine(Paths.Out, "maps_" + Guid.NewGuid().ToString("N"));
+            _server = new TestServer();
+            yield return _server.Start();
+            var bundle = JObject.Parse(File.ReadAllText(Path.Combine(Paths.Repo, "contracts/examples/floor_map_draft.min.bundle.json")));
+            var id = (string)bundle["floor_map"]["floor_map_id"];
+            yield return Done(Send(_server.Url, bundle));
+            using (var catalog = Catalog())
+            {
+                catalog.Refresh();
+                yield return Done(catalog);
+                bool? ok = null;
+                catalog.Prepare(id, 1, r => ok = r);
+                yield return Done(catalog);
+                Assert.IsTrue(ok, catalog.Message);
+            }
+
+            BundleFloorMapSource source = null;
+            var boot = LaunchWithoutServer(id, s => source = s);
+            yield return AlignAndStand(boot, source);
+            boot.Flow.TutorialDone();
+            Assert.AreEqual(FlowState.PreFire, boot.Flow.State);
+            Time.timeScale = 10f;
+            yield return Harness.WaitFor(() => boot.Flow.State == FlowState.Fire, 20, () => $"state {boot.Flow.State}, t {boot.Flow.T}, paused {boot.Flow.PauseReasons}");
+        }
+
+        private Bootstrap LaunchWithoutServer(string id, Action<BundleFloorMapSource> opened)
+        {
             _server.Dispose();
             _server = null;
             var cache = new MapCache(_root, 2); // the app starts again, no server
-            BundleFloorMapSource source = null;
             BootstrapOptions.Reset();
-            BootstrapOptions.MapSource = (config, mob) => source = BundleFloorMapSource.Open(cache, Id, 1, mob);
+            BootstrapOptions.MapSource = (config, mob) =>
+            {
+                var source = BundleFloorMapSource.Open(cache, id, 1, mob);
+                opened(source);
+                return source;
+            };
             BootstrapOptions.PlatformArgs = new Dictionary<string, string> { ["wearable"] = "off", ["diag_dir"] = Path.Combine(Paths.Out, "mobile", "diag") };
             BootstrapOptions.Platform = "mobile";
             BootstrapOptions.Offline = true;
             BootstrapOptions.LogDir = Path.Combine(Paths.Out, "mobile");
             var boot = Harness.Launch();
             Assert.IsNull(boot.ConfigError, boot.ConfigError);
-            source.Guide(false, out var note, out var path);
-            Assert.AreEqual("A 모서리", note);
-            CollectionAssert.AreEqual(photo, File.ReadAllBytes(path));
+            return boot;
+        }
 
+        private static IEnumerator AlignAndStand(Bootstrap boot, BundleFloorMapSource source)
+        {
             var mobile = (MobilePlatform)boot.Platform;
             var camera = new Pose(new Vector3(0, 0.3f, 0), Quaternion.identity);
             mobile.TrackingProbe = () => true;
