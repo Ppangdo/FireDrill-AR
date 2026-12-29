@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     report_max_tokens: int = 8000
     report_timeout_s: float = 10.0
 
+    reports_path_max_points: int = Field(2000, ge=2)
+    reports_missing_seq_limit: int = Field(10000, gt=0)
     runs_stale_s: float = Field(default=60, gt=0, allow_inf_nan=False)
     runs_reap_interval_s: float = Field(default=5, gt=0, allow_inf_nan=False)
     runs_activity_flush_s: float = Field(default=10, gt=0, allow_inf_nan=False)

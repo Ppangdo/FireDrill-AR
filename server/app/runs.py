@@ -9,7 +9,7 @@ import uuid
 from contextlib import asynccontextmanager, contextmanager
 from datetime import timezone
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import JSONResponse
 from sqlmodel import Session, func, select
 
@@ -151,7 +151,9 @@ class RunManager:
         await asyncio.to_thread(self.sweep)
         for entry in await asyncio.to_thread(self.restore_smoke):
             self.smoke.start(entry)
-        tasks = [asyncio.create_task(self.periodic(self.settings.runs_reap_interval_s, True)),
+        jobs = await asyncio.to_thread(self.checks.pending)
+        tasks = [asyncio.create_task(asyncio.to_thread(self.checks.resume, jobs)),
+                 asyncio.create_task(self.periodic(self.settings.runs_reap_interval_s, True)),
                  asyncio.create_task(self.periodic(self.settings.runs_activity_flush_s, False))]
         try:
             yield
@@ -276,7 +278,7 @@ def router(manager, device_token, get_run, same_run, ApiError):
             return s.get(TrainingSession, run.session_id).device
 
     @app.post("/runs/{rid}/events", response_model=api.PostEventsResponse)
-    def post_events(rid: str, body: api.PostEventsRequest):
+    def post_events(rid: str, body: api.PostEventsRequest, tasks: BackgroundTasks):
         with manager.write() as s:
             run = get_run(s, rid)
             for e in body.events:
@@ -305,11 +307,13 @@ def router(manager, device_token, get_run, same_run, ApiError):
                 accepted += 1
             s.flush()
             manager.touch(run)
+            if accepted and (row := s.get(EvaluationRow, rid)) is not None:
+                manager.checks.schedule(row, tasks)
             last = s.exec(select(func.max(EventRow.seq)).where(EventRow.run_id == rid)).one()
         return api.PostEventsResponse(accepted=accepted, last_seq=last or 0)
 
     @app.post("/runs/{rid}/finish", response_model=api.OkResponse)
-    def finish_run(rid: str, body: api.FinishRunRequest):
+    def finish_run(rid: str, body: api.FinishRunRequest, tasks: BackgroundTasks):
         ev = body.evaluation
         same_run(rid, ev.run_id, "evaluation")
         if ev.outcome != body.outcome:
@@ -327,6 +331,7 @@ def router(manager, device_token, get_run, same_run, ApiError):
             row.timeline = [p.model_dump() for p in ev.timeline]
             row.weak_zones = list(ev.weak_zones)
             s.add(run)
+            manager.checks.schedule(row, tasks)
             s.add(row)
         return api.OkResponse()
 
