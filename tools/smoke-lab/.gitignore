@@ -1,0 +1,13 @@
+Library/
+Temp/
+Logs/
+Obj/
+Build/
+UserSettings/
+TestResults/
+*.log
+*.csproj
+*.sln
+*.slnx
+# copied from unity/Assets/FireDrill/Config/zone_graph.json at every build
+Assets/SmokeLab/zone_graph.json*
