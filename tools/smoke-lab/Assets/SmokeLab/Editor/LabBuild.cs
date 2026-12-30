@@ -24,6 +24,7 @@ namespace SmokeLab
             };
             app.fireData = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "chair_fire.txt");
             app.map = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "zone_graph.json");
+            app.editorMap = AssetDatabase.LoadAssetAtPath<TextAsset>(Root + "example_editor_map.json");
             app.wall = Mat("Wall", "Standard", new Color(0.93f, 0.92f, 0.88f));
             app.floor = Mat("Floor", "Standard", new Color(0.72f, 0.68f, 0.6f));
             app.door = Mat("Door", "Standard", new Color(0.5f, 0.3f, 0.15f));

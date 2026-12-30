@@ -1,0 +1,131 @@
+{
+ "schema_version": 1,
+ "building_id": "school",
+ "version": 1,
+ "anchors": {
+  "A": [
+   0,
+   0,
+   0
+  ],
+  "B": [
+   0,
+   0,
+   14.3178
+  ]
+ },
+ "zones": [
+  {
+   "id": "z_scan_1",
+   "type": "room",
+   "name": "교실 1",
+   "polygon": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     2.5143,
+     5.4478
+    ],
+    [
+     -2.9334,
+     7.9621
+    ],
+    [
+     -5.4478,
+     2.5143
+    ]
+   ],
+   "ceiling_h": 3,
+   "spawn": [
+    -0.9778,
+    0,
+    2.654
+   ]
+  },
+  {
+   "id": "z_scan_2",
+   "type": "corridor",
+   "name": "복도",
+   "polygon": [
+    [
+     2.5143,
+     5.4478
+    ],
+    [
+     3.7715,
+     8.1716
+    ],
+    [
+     -1.6762,
+     10.686
+    ],
+    [
+     -2.9334,
+     7.9621
+    ]
+   ],
+   "ceiling_h": 3
+  },
+  {
+   "id": "z_scan_3",
+   "type": "exit",
+   "name": "출구",
+   "polygon": [
+    [
+     3.7715,
+     8.1716
+    ],
+    [
+     5.4478,
+     11.8035
+    ],
+    [
+     0.0,
+     14.3178
+    ],
+    [
+     -1.6762,
+     10.686
+    ]
+   ],
+   "ceiling_h": 3
+  }
+ ],
+ "edges": [
+  {
+   "id": "e_scan_1",
+   "from": "z_scan_1",
+   "to": "z_scan_2",
+   "type": "door",
+   "width": 1.0001,
+   "center": [
+    -0.6635,
+    6.9145
+   ],
+   "wall_axis": "x",
+   "door_open": false,
+   "handle": [
+    -1.0539,
+    0.95,
+    7.0947
+   ],
+   "side_from_handle": null
+  },
+  {
+   "id": "e_scan_2",
+   "from": "z_scan_2",
+   "to": "z_scan_3",
+   "type": "opening",
+   "width": 2.0,
+   "center": [
+    1.0476,
+    9.4289
+   ],
+   "wall_axis": "x",
+   "handle": null,
+   "side_from_handle": null
+  }
+ ]
+}

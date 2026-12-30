@@ -17,7 +17,7 @@ namespace SmokeLab
         public readonly float Cell;
         public readonly int[] Region;
         public Vector3Int FireLo, FireHi; // burning object in cells, inclusive
-        public sealed class Door { public string Id, Name, Zone; public int Region; public bool StartsOpen; }
+        public sealed class Door { public string Id, Name, Zone; public int Region; public bool StartsOpen; public Vector2 Middle, Along; public float Width; }
         public sealed class Zone { public string Id, Name; public int Region; public float Area, Height; public Vector2 Middle; }
         public Door[] Doors =
         {
@@ -31,6 +31,7 @@ namespace SmokeLab
             new Zone { Id = "B", Name = "오른쪽 방", Region = RoomB, Height = 2.8f, Middle = new Vector2(9.4f, 4.2f) },
         };
         public float FloorTop = PlanCell; // height of the floor surface above cell 0
+        public float Turned;              // degrees the map was turned to stand straight on the grid
         public bool[] WallPlan;           // columns with a wall to draw (maps only)
         public int Count => Region.Length;
 
@@ -65,11 +66,26 @@ namespace SmokeLab
             return x == RoomWallX ? Wall : x < RoomWallX ? RoomA : RoomB;
         }
 
-        /// <summary>The 0.6 x 0.4 x 0.6 m chair on the floor in the middle of a room.</summary>
-        public void PlaceFire(Zone z)
+        /// <summary>The 0.6 x 0.4 x 0.6 m chair on the floor of a zone, as near to a point as the walls allow.</summary>
+        public void PlaceFire(Zone zone, Vector2 at)
         {
             int w = Mathf.RoundToInt(0.6f / Cell), h = Mathf.RoundToInt(0.4f / Cell);
-            FireLo = new Vector3Int(Mathf.RoundToInt(z.Middle.x / Cell - w / 2f), 1, Mathf.RoundToInt(z.Middle.y / Cell - w / 2f));
+            var want = new Vector2(at.x / Cell - w / 2f, at.y / Cell - w / 2f);
+            int x0 = Mathf.RoundToInt(want.x), z0 = Mathf.RoundToInt(want.y), bx = -1, bz = -1; float best = float.MaxValue;
+            bool Fits(int x, int z)
+            {
+                if (x < 0 || z < 0 || x + w > Nx || z + w > Nz) return false;
+                for (int k = 0; k < w; k++) for (int i = 0; i < w; i++) if (Region[x + i + Nx + (z + k) * Nx * Ny] != zone.Region) return false;
+                return true;
+            }
+            if (Fits(x0, z0)) { bx = x0; bz = z0; }
+            else for (int z = 0; z < Nz; z++) for (int x = 0; x < Nx; x++)
+            {
+                float d = (new Vector2(x, z) - want).sqrMagnitude;
+                if (d < best && Fits(x, z)) { best = d; bx = x; bz = z; }
+            }
+            if (bx < 0) throw new System.InvalidOperationException("no room for the fire in " + zone.Id);
+            FireLo = new Vector3Int(bx, 1, bz);
             FireHi = FireLo + new Vector3Int(w - 1, h - 1, w - 1);
         }
 

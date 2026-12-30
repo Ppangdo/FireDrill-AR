@@ -9,7 +9,7 @@ namespace SmokeLab
     {
         public const float Dt = 0.05f;
         public SimShaders shaders;
-        public TextAsset fireData, map;
+        public TextAsset fireData, map, editorMap;
         public Material wall, floor, door, fire, smoke;
         public RoomSmokeSim Sim { get; private set; }
         public int speed = 1;
@@ -64,7 +64,7 @@ namespace SmokeLab
         public void SetDoors(params bool[] open)
         {
             Sim.SetDoors(open);
-            for (int k = 0; k < _leaves.Length; k++) Leaf(_leaves[k], Sim.Layout.Doors[k].Region, open[k]);
+            for (int k = 0; k < _leaves.Length; k++) Leaf(_leaves[k], Sim.Layout.Doors[k], open[k]);
         }
 
         void Update()
@@ -154,13 +154,20 @@ namespace SmokeLab
             return g;
         }
 
-        void Leaf(GameObject g, int region, bool open)
+        void Leaf(GameObject g, RoomLayout.Door door, bool open)
         {
-            var l = Sim.Layout; Vector3 lo = Vector3.one * 1e9f, hi = Vector3.zero;
+            var l = Sim.Layout; int region = door.Region; Vector3 lo = Vector3.one * 1e9f, hi = Vector3.zero;
             for (int z = 0, i = 0; z < l.Nz; z++) for (int y = 0; y < l.Ny; y++) for (int x = 0; x < l.Nx; x++, i++)
                 if (l.Region[i] == region) { var p = new Vector3(x, y, z); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p + Vector3.one); }
             lo *= l.Cell; hi *= l.Cell;
             Vector3 mid = (lo + hi) / 2, size = hi - lo;
+            if (door.Width > 0)
+            {
+                Vector3 dir = new Vector3(door.Along.x, 0, door.Along.y), side = new Vector3(-dir.z, 0, dir.x), at = new Vector3(door.Middle.x, mid.y, door.Middle.y) + new Vector3(l.Cell, 0, l.Cell) / 2;
+                g.transform.localScale = new Vector3(door.Width, size.y, 0.05f);
+                g.transform.SetPositionAndRotation(open ? at + (side - dir) * door.Width / 2 : at, Quaternion.LookRotation(open ? dir : side));
+                return;
+            }
             bool alongX = size.x > size.z; float w = Mathf.Max(size.x, size.z);
             // an open leaf stands square to the wall, hinged at one side
             if (open) mid = alongX ? new Vector3(lo.x, mid.y, mid.z + w / 2) : new Vector3(mid.x + w / 2, mid.y, lo.z);
