@@ -10,7 +10,7 @@ namespace SmokeLab
     /// <summary>SmokeLab.exe -selftest folder : numbers to report.txt, pictures, then quit.</summary>
     public sealed class LabSelfTest : MonoBehaviour
     {
-        string _dir, _file = "report.txt"; bool _quick, _map, _zones, _turned; readonly StringBuilder _log = new StringBuilder();
+        string _dir, _file = "report.txt"; bool _quick, _map, _zones, _turned, _heat; readonly StringBuilder _log = new StringBuilder();
         FireCurve _fire;
         // NBSIR 82-2520 (1982): test, cell m, door width m, fire kW, outside K, measured outflow kg/s; then on the door
         // centre line height m, speed m/s (out +), temperature C (tables from github.com/firemodels/exp).
@@ -36,6 +36,7 @@ namespace SmokeLab
             if (t._quick) t._file = "quick.txt"; if (t._map) t._file = "map.txt";
             t._zones = Array.IndexOf(args, "-zones") > 0; if (t._zones) t._file = "zones.txt";
             t._turned = Array.IndexOf(args, "-turned") > 0; if (t._turned) t._file = "turned.txt";
+            t._heat = Array.IndexOf(args, "-heat") > 0; if (t._heat) t._file = "heat.txt";
         }
 
         void Say(string s) { _log.AppendLine(s); File.WriteAllText(Path.Combine(_dir, _file), _log.ToString()); }
@@ -59,6 +60,7 @@ namespace SmokeLab
                     }
                 Say("done"); Application.Quit(); yield break;
             }
+            if (_heat) { yield return HeatSelfTest.Run(app, Say); Say("done"); Application.Quit(); yield break; }
             if (_turned) { yield return MapSelfTest.Run(app, Say); Say("done"); Application.Quit(); yield break; }
             if (_zones) { yield return ZoneTests(app); Say("done"); Application.Quit(); yield break; }
             if (_map) { yield return MapTests(app); Say("done"); Application.Quit(); yield break; }

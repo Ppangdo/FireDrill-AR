@@ -88,7 +88,8 @@ namespace SmokeLab
             if (!_reading && Time.unscaledTime > _nextRead)
             {
                 _reading = true; _nextRead = Time.unscaledTime + 0.25f;
-                var asked = _zones;
+                var asked = _zones; float ambient = Sim.AmbientK;
+                AsyncGPUReadback.Request(Sim.Heat, r => { if (!r.hasError && this != null && asked == _zones) asked.ComputeHeat(r.GetData<float>().ToArray(), ambient); });
                 AsyncGPUReadback.Request(Sim.Smoke, r =>
                 {
                     _reading = false;
@@ -195,7 +196,7 @@ namespace SmokeLab
             GUILayout.EndHorizontal();
             if (GUILayout.Button(bigFire ? "불: 이미 활활 타는 의자" : "불: 천천히 커지는 의자", GUILayout.Height(30))) { bigFire = !bigFire; Restart(); }
             if (GUILayout.Button(useMap ? "방 두 개로 바꾸기" : "3층 지도로 바꾸기", GUILayout.Height(30))) ShowMap(!useMap);
-            GUILayout.Label("방마다 두 숫자: 짙기(0~1), 연기층 높이\n" + string.Join("\n", Sim.Layout.Zones.Select((z, k) => Row(z.Name, k))));
+            GUILayout.Label("방마다: 짙기(0~1), 연기층, 온도\n" + string.Join("\n", Sim.Layout.Zones.Select((z, k) => Row(z.Name, k))));
             GUILayout.Label("화면 드래그: 돌려 보기\n휠: 가까이/멀리");
             GUILayout.EndArea();
             var tag = new GUIStyle(GUI.skin.box) { fontSize = 13, alignment = TextAnchor.MiddleCenter, padding = new RectOffset(), clipping = TextClipping.Overflow, wordWrap = false };
@@ -215,7 +216,7 @@ namespace SmokeLab
         string Row(string name, int k)
         {
             float y = _zones.LayerY[k];
-            return $"{name}: {_zones.Density[k]:0.00}, " + (y >= Sim.Layout.Zones[k].Height - 0.05f && _zones.Density[k] < ZoneSmoke.DensityThere ? "층 없음" : $"{y:0.0}m") + (y < 1.65f ? "  숙이기" : "");
+            return $"{name}: {_zones.Density[k]:0.00}, " + (y >= Sim.Layout.Zones[k].Height - 0.05f && _zones.Density[k] < ZoneSmoke.DensityThere ? "층 없음" : $"{y:0.0}m") + $", {_zones.TempC[k]:0}도" + (y < 1.65f ? "  숙이기" : "");
         }
 
         void OnDestroy() => Sim?.Dispose();

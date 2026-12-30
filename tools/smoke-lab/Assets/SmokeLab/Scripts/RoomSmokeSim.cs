@@ -14,7 +14,7 @@ namespace SmokeLab
     /// inside. Temperature is K above ambient, smoke is mg/m3. Constants marked "assumed" are not measured values.</summary>
     public sealed class RoomSmokeSim : IDisposable
     {
-        public float AmbientK = 293f;
+        public float AmbientK = 293f;         // 20 C, like temp.base_c in the team's fire.json
         public FireCurve Fire;               // measured fire; when null the two steady values below are used
         public float HeatTotalW = 143000f, SmokeMgPerS = 250f;
         public float ConvectiveShare = 0.7f; // the rest leaves as radiation; usual value, not from the chair test
@@ -34,6 +34,7 @@ namespace SmokeLab
         public double InjectedMg { get; private set; }
         public readonly bool[] DoorOpen;
         public ComputeBuffer Smoke => _smoke[0];
+        public ComputeBuffer Heat => _temp[0]; // K above ambient
 
         readonly SimShaders _s;
         readonly ComputeBuffer[] _face;
